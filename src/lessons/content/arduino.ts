@@ -981,6 +981,7 @@ const oledLesson: Lesson = {
   minutes: 18,
   summary: "Use the Adafruit libraries to put text and a knob-controlled bar on a 128×64 display.",
   start: { doc: doc([uno(-30, 2), part("oled", "oled", 8, 8)], oledWires()), code: TEMPLATE_OLED },
+  next: "rgb",
   steps: [
     {
       title: "Add a knob",
@@ -1072,4 +1073,263 @@ const oledLesson: Lesson = {
   ],
 };
 
-export const arduinoLessons: Lesson[] = [blink, buttonInput, knob, servo, lcdLesson, ultrasonic, scopeLesson, i2cLesson, oledLesson];
+
+const seriesResistor_ = (label: string, near: PinSpec, far: PinSpec) => shape(label, (c) => seriesResistor(c, near, far));
+
+/* ------------------------------------------------------------------ */
+
+const TEMPLATE_RGB = `// Mix colours with an RGB LED on pins 9 (red), 10 (green) and 11 (blue).
+
+void setup() {
+  // Make the three colour pins outputs.
+}
+
+void loop() {
+  // Use analogWrite to set each colour's brightness, then wait.
+}
+`;
+
+const RGB_R: PinSpec = { type: "rgbled", pin: "r" };
+const RGB_G: PinSpec = { type: "rgbled", pin: "g" };
+const RGB_B: PinSpec = { type: "rgbled", pin: "b" };
+const RGB_K: PinSpec = { type: "rgbled", pin: "k" };
+
+const channelsOf = (c: Ctx, type: "rgbled" | "sevenseg"): Record<string, number> | undefined => {
+  const id = partsOf(c, type)[0]?.id;
+  return id ? c.snap?.parts[id]?.channels : undefined;
+};
+
+const rgbLevels = (c: Ctx) => {
+  const ch = channelsOf(c, "rgbled");
+  return { r: ch?.r ?? 0, g: ch?.g ?? 0, b: ch?.b ?? 0, ok: !!ch };
+};
+
+const rgbLesson: Lesson = {
+  id: "rgb",
+  title: "Mix colours with an RGB LED",
+  track: "arduino",
+  level: "Intermediate",
+  minutes: 15,
+  summary: "Wire a common-cathode RGB LED to three PWM pins and mix any colour with analogWrite.",
+  start: { doc: benchWithGround(), code: TEMPLATE_RGB },
+  next: "sevenseg",
+  steps: [
+    {
+      title: "Place the RGB LED",
+      body: [
+        "An **RGB LED** is three LEDs in one package: red, green and blue. This one is **common cathode**: the three LEDs share one negative leg, the longest one, and each colour has its own positive leg (anode).",
+        "- Place an **RGB LED** on the breadboard so all four legs go into holes.",
+      ].join("\n"),
+      goals: [seated("rgbled", "An RGB LED is seated in the breadboard")],
+      spotlight: ["rgbled"],
+      hint: "Drag the RGB LED from the parts list onto the top half of the breadboard. Each leg must land in its own column, so it sits along a row of holes.",
+      after: "The legs, from left to right, are red, the common cathode, green and blue. Each leg is in its own column of five connected holes, so you can wire each one separately.",
+      solution: (prev) => ({ ...prev, doc: add(prev.doc, [part("rgb1", "rgbled", 14, 11)]) }),
+    },
+    {
+      title: "Give each colour a resistor and a pin",
+      body: [
+        "Each colour is an LED, so each needs its own resistor. Sharing one resistor would let the red LED, which needs the least voltage, take most of the current.",
+        "- Add three **330 Ω resistors**.",
+        "- Wire **pin 9** through a resistor to the **red** anode, **pin 10** to **green** and **pin 11** to **blue**.",
+        "- Connect the **common cathode** to the **−** rail, which is already wired to GND.",
+      ].join("\n"),
+      goals: [
+        seriesResistor_("Pin 9 reaches red through a resistor", RGB_R, UNO("d9")),
+        seriesResistor_("Pin 10 reaches green through a resistor", RGB_G, UNO("d10")),
+        seriesResistor_("Pin 11 reaches blue through a resistor", RGB_B, UNO("d11")),
+        joined("The common cathode reaches GND", RGB_K, GND),
+      ],
+      hint: "Put one end of each resistor in the same column as a colour leg, and the other end in a free column. Run a wire from the Uno pin to that free column. A short black wire takes the cathode column down to the − rail.",
+      after: "Pins 9, 10 and 11 all have a ~ next to them on the board: they can make PWM, which is what lets the sketch dim each colour instead of only switching it on and off.",
+      solution: (prev) => ({
+        ...prev,
+        doc: add(
+          prev.doc,
+          [
+            part("r1", "resistor", 10, 13, { ohms: 330 }),
+            part("r2", "resistor", 12, 14, { ohms: 330 }),
+            part("r3", "resistor", 13, 15, { ohms: 330 }),
+          ],
+          [
+            wire(pin("uno", "d9"), hole(10, 15), RED),
+            wire(pin("uno", "d10"), hole(12, 15), GREEN),
+            wire(pin("uno", "d11"), hole(13, 12), BLUE),
+            wire(hole(15, 14), hole(15, 18), BLACK),
+          ],
+        ),
+      }),
+    },
+    {
+      title: "Write the colour mixer",
+      body: [
+        "`analogWrite(pin, value)` sets a PWM pin's brightness from 0 (off) to 255 (full). Mixing the three colours makes new ones: red and green make yellow or orange, green and blue make cyan, and all three make white.",
+        "Make pins 9, 10 and 11 outputs in `setup()`. In `loop()`, set a colour with three `analogWrite` calls, wait with `delay()`, and move on to the next colour.",
+      ].join("\n\n"),
+      goals: [
+        codeHas("analogWrite sets a brightness", /analogWrite\s*\(/),
+        codeHas("Pin 9 is used for red", /\b9\b/),
+        codeHas("Pin 10 is used for green", /\b10\b/),
+        codeHas("Pin 11 is used for blue", /\b11\b/),
+      ],
+      hint: "A small helper keeps it tidy: void setColor(int r, int g, int b) { analogWrite(9, r); analogWrite(10, g); analogWrite(11, b); }. Then call setColor(255, 0, 0); delay(700); and so on. Show me gives the full sketch.",
+      after: "PWM switches each pin on and off about 500 times a second. Your eye averages the flicker, so a value of 128 looks about half as bright as 255.",
+      solution: (prev) => ({ ...prev, code: SKETCHES.rgb }),
+    },
+    {
+      title: "Watch the colours change",
+      body: "Upload and run. The LED steps through red, orange, green, cyan, blue, magenta and white, holding each for 0.7 seconds. Select the LED to see how bright each colour is.",
+      goals: [
+        built,
+        running,
+        seen("Red alone lit", (c) => {
+          const l = rgbLevels(c);
+          return l.ok && l.r > 0.4 && l.g < 0.1 && l.b < 0.1;
+        }),
+        seen("Blue alone lit", (c) => {
+          const l = rgbLevels(c);
+          return l.ok && l.b > 0.3 && l.r < 0.1 && l.g < 0.1;
+        }),
+        seen("All three lit for white", (c) => {
+          const l = rgbLevels(c);
+          return l.ok && l.r > 0.3 && l.g > 0.3 && l.b > 0.3;
+        }),
+      ],
+      hint: "Give it about five seconds: the whole cycle of seven colours takes almost five seconds before it starts again.",
+      after: "Screens work the same way: every pixel is a tiny red, green and blue light, and mixing their brightness makes every colour you see.",
+      solution: (prev) => prev,
+      demo: (d) => d.run(5),
+    },
+  ],
+  takeaways: [
+    "An RGB LED is three LEDs sharing one leg: a common cathode goes to ground.",
+    "Each colour needs its own resistor and its own PWM pin.",
+    "analogWrite from 0 to 255 sets each colour's brightness, and mixing them makes new colours.",
+  ],
+};
+
+/* ------------------------------------------------------------------ */
+
+const TEMPLATE_SEVENSEG = `// Count from 0 to 9 on a 7-segment display.
+// Segments a to g are on pins 2 to 8.
+
+void setup() {
+  // Make the seven segment pins outputs.
+}
+
+void loop() {
+  // Light the right segments for each digit, then wait.
+}
+`;
+
+const SEG = (s: string): PinSpec => ({ type: "sevenseg", pin: s });
+const SEG_COM: PinSpec = { type: "sevenseg", pin: ["com1", "com2"] };
+
+const segsLit = (c: Ctx, on: string) => {
+  const ch = channelsOf(c, "sevenseg");
+  if (!ch) return false;
+  return "abcdefg".split("").every((s) => (on.includes(s) ? (ch[s] ?? 0) > 0.3 : (ch[s] ?? 0) < 0.1));
+};
+
+const sevensegLesson: Lesson = {
+  id: "sevenseg",
+  title: "Count on a 7-segment display",
+  track: "arduino",
+  level: "Intermediate",
+  minutes: 20,
+  summary: "Wire a 7-segment display to seven pins and count from 0 to 9 with a table of segment patterns.",
+  start: { doc: benchWithGround(), code: TEMPLATE_SEVENSEG },
+  steps: [
+    {
+      title: "Place the display",
+      body: [
+        "A **7-segment display** is seven bar-shaped LEDs, named **a** to **g**, plus a decimal point. Lighting the right bars draws a digit. This one is **common cathode**: all the segments share a negative pin.",
+        "- Place a **7-segment display** across the centre gap of the breadboard, so every pin goes into a hole.",
+      ].join("\n"),
+      goals: [seated("sevenseg", "A 7-segment display is seated in the breadboard")],
+      spotlight: ["sevenseg"],
+      hint: "The display has five pins on top and five underneath. Drag it so it straddles the gap in the middle of the breadboard, then every pin has its own column.",
+      after: "Segment a is the top bar, then b and c run clockwise down the right side, d is the bottom, e and f go up the left side, and g is the middle bar.",
+      solution: (prev) => ({ ...prev, doc: add(prev.doc, [part("seg1", "sevenseg", 14, 11)]) }),
+    },
+    {
+      title: "Wire the segments",
+      body: [
+        "Each segment is an LED, so each needs its own resistor.",
+        "- Add seven **330 Ω resistors**, one per segment.",
+        "- Wire segments **a** to **g** through their resistors to **pins 2 to 8**: a to 2, b to 3, c to 4, d to 5, e to 6, f to 7 and g to 8.",
+        "- Connect a **common** pin to the **−** rail, which is already wired to GND.",
+      ].join("\n"),
+      goals: [
+        seriesResistor_("Pin 2 reaches segment a through a resistor", SEG("a"), UNO("d2")),
+        seriesResistor_("Pin 5 reaches segment d through a resistor", SEG("d"), UNO("d5")),
+        seriesResistor_("Pin 8 reaches segment g through a resistor", SEG("g"), UNO("d8")),
+        joined("A common pin reaches GND", SEG_COM, GND),
+      ],
+      hint: "Put one end of each resistor in a segment pin's column and the other end in a free column, then wire the Uno pin to that free column. Hover a display pin to see which segment it is. Show me places all seven.",
+      after: "Seven pins for one digit is a lot. Bigger displays share the segment pins between digits and light one digit at a time, quickly enough that they all look lit.",
+      solution: (prev) => ({
+        ...prev,
+        doc: add(
+          prev.doc,
+          [
+            part("r_e", "resistor", 10, 13, { ohms: 330 }),
+            part("r_d", "resistor", 11, 14, { ohms: 330 }),
+            part("r_g", "resistor", 10, 6, { ohms: 330 }),
+            part("r_f", "resistor", 11, 7, { ohms: 330 }),
+            part("r_c", "resistor", 17, 13, { ohms: 330 }),
+            part("r_a", "resistor", 17, 6, { ohms: 330 }),
+            part("r_b", "resistor", 18, 7, { ohms: 330 }),
+          ],
+          [
+            wire(pin("uno", "d2"), hole(21, 4), RED),
+            wire(pin("uno", "d3"), hole(22, 5), ORANGE),
+            wire(pin("uno", "d4"), hole(21, 14), YELLOW),
+            wire(pin("uno", "d5"), hole(11, 15), GREEN),
+            wire(pin("uno", "d6"), hole(10, 15), BLUE),
+            wire(pin("uno", "d7"), hole(11, 5), RED),
+            wire(pin("uno", "d8"), hole(10, 4), ORANGE),
+            wire(hole(16, 14), hole(16, 18), BLACK),
+          ],
+        ),
+      }),
+    },
+    {
+      title: "Write the counter",
+      body: [
+        "Store each digit as a pattern of seven bits, one per segment: bit 0 for a, bit 1 for b, up to bit 6 for g. The digit 1 lights only b and c, so its pattern is `0b0000110`.",
+        "Keep the pin numbers in an array, make them outputs in `setup()`, and in `loop()` show each digit in turn with `digitalWrite`, waiting a moment between digits.",
+      ].join("\n\n"),
+      goals: [
+        codeHas("digitalWrite lights the segments", /digitalWrite\s*\(/),
+        codeHas("Pin 2 is used for segment a", /\b2\b/),
+        codeHas("Pin 8 is used for segment g", /\b8\b/),
+        codeHas("The pins are set as outputs", /pinMode\s*\([^)]*OUTPUT/),
+      ],
+      hint: "const int segPins[7] = {2, 3, 4, 5, 6, 7, 8}; holds the pins. To show a digit, loop s from 0 to 6 and call digitalWrite(segPins[s], (pattern >> s) & 1);. Show me gives the full sketch.",
+      after: "A lookup table turns a number into a picture. The same idea drives every character display, from clocks to the LCD in an earlier lesson.",
+      solution: (prev) => ({ ...prev, code: SKETCHES.sevenseg }),
+    },
+    {
+      title: "Watch it count",
+      body: "Upload and run. The display counts from 0 to 9, changing every 0.8 seconds, then starts again. Select the display to see which segments are lit.",
+      goals: [
+        built,
+        running,
+        seen("Showed the digit 1 (only b and c lit)", (c) => segsLit(c, "bc")),
+        seen("Showed the digit 8 (all seven segments lit)", (c) => segsLit(c, "abcdefg")),
+      ],
+      hint: "Give it about eight seconds: the digit 8 comes near the end of the count.",
+      after: "Each digit is just a set of LEDs switched on together. Change the table and you can draw letters such as A, b, C, d, E and F for hexadecimal.",
+      solution: (prev) => prev,
+      demo: (d) => d.run(8),
+    },
+  ],
+  takeaways: [
+    "A 7-segment display is seven LEDs, a to g, that share a common pin.",
+    "Every segment needs its own resistor and its own pin.",
+    "A table of bit patterns turns each number into the segments to light.",
+  ],
+};
+
+export const arduinoLessons: Lesson[] = [blink, buttonInput, knob, servo, lcdLesson, ultrasonic, scopeLesson, i2cLesson, oledLesson, rgbLesson, sevensegLesson];
