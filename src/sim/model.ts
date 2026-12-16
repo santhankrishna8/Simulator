@@ -395,6 +395,11 @@ export function compile(doc: Doc, rt: Runtime): Compiled {
         devices.set(id, handle);
         break;
       }
+      case "tmp36":
+        // About 50 µA of quiescent draw, and a buffered output that only drives when powered.
+        elems.push({ k: "R", a: N(id, "vcc"), b: N(id, "gnd"), r: 100000, part: id, tag: "load" });
+        elems.push({ k: "V", a: N(id, "vout"), b: N(id, "gnd"), v: 0, r: 1e9, part: id, dev: "vout" });
+        break;
       case "scope":
         // A 1 MΩ probe: it barely loads the circuit.
         elems.push({ k: "R", a: N(id, "ch1"), b: N(id, "gnd"), r: 1e6, part: id, tag: "load" });

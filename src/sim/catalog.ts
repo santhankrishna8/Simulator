@@ -12,6 +12,7 @@ export type PartType =
   | "relay"
   | "servo"
   | "hcsr04"
+  | "tmp36"
   | "lcd1602"
   | "scope"
   | "oled"
@@ -341,6 +342,25 @@ const defs: PartDef[] = [
       what: "It sends a burst of ultrasound and times the echo, like a bat. Distance is the echo time times the speed of sound (343 m/s), divided by two for the round trip.",
       wiring: "Send a 10 µs HIGH pulse to TRIG. ECHO then goes HIGH for as long as the sound took. In a sketch, pulseIn(echoPin, HIGH) measures it, and distance in cm is that time in µs divided by 58.",
       limits: "Works from 2 cm to 4 m, and needs a clean 5 V supply. Measure no more than every 60 ms, so one echo cannot be mistaken for the next.",
+    },
+  },
+  {
+    type: "tmp36",
+    name: "Temperature sensor",
+    category: "Input",
+    blurb: "TMP36, 10 mV per °C",
+    pins: [
+      { id: "vcc", x: 0, y: 0, label: "+Vs (2.7 to 5.5 V)" },
+      { id: "vout", x: 1, y: 0, label: "Vout" },
+      { id: "gnd", x: 2, y: 0, label: "GND" },
+    ],
+    box: { x: -1, y: -3.4, w: 4, h: 3.8 },
+    defaults: { celsius: 22 },
+    props: [{ key: "celsius", label: "Temperature", kind: "range", min: -40, max: 125, step: 1, unit: "°C", live: true, lowLabel: "−40 °C", highLabel: "125 °C" }],
+    learn: {
+      what: "A chip that turns temperature into a voltage. Its output is 0.5 V plus 10 mV for every degree Celsius, so 25 °C gives 0.75 V and 100 °C gives 1.5 V.",
+      wiring: "With the flat face toward you the legs are +Vs, Vout, GND. Connect +Vs to 5V, GND to GND and Vout to an analog pin such as A0. In a sketch, volts = analogRead(A0) * 5.0 / 1023, and °C = (volts − 0.5) * 100.",
+      limits: "Measures −40 to 125 °C. It needs a supply of 2.7 to 5.5 V between +Vs and GND and draws only about 50 µA; with less than that the output does not drive at all. Wiring it backwards makes it hot very quickly.",
     },
   },
   {

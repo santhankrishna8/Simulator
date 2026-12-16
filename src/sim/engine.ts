@@ -145,6 +145,8 @@ export class Engine {
   private baud = 0;
   /* ----- exact-timing devices (servo, ultrasonic sensor, LCD) ----- */
   private devices = new Map<string, Device>();
+  /** Each TMP36's supply voltage (+Vs minus GND) from the last solved step. */
+  private tmp36Supply = new Map<string, number>();
   private devKinds = new Map<string, string>();
   private bindings = new Map<string, number>();
   private byUnoPin = new Map<number, { device: Device; pin: string }[]>();
@@ -439,11 +441,30 @@ export class Engine {
     const pinSum: Record<string, number> = {};
     const wireI: Record<string, number> = {};
 
+    const tmp36s = c.elems.flatMap((e) => {
+      if (e.k !== "V" || e.dev !== "vout") return [];
+      const p = doc.parts.find((q) => q.id === e.part);
+      if (!p || p.type !== "tmp36") return [];
+      const raw = Number(p.props.celsius ?? 22);
+      const celsius = Math.max(-40, Math.min(125, Number.isFinite(raw) ? raw : 22));
+      return [{ e, id: p.id, celsius, vcc: c.nodeOf.get(`${p.id}.vcc`), gnd: c.nodeOf.get(`${p.id}.gnd`) }];
+    });
+    for (const id of [...this.tmp36Supply.keys()]) if (!tmp36s.some((t) => t.id === id)) this.tmp36Supply.delete(id);
+
     for (let s = 0; s < steps; s++) {
       if (c.uno) this.driveUno(c.uno);
       this.driveDevices(c);
+      for (const t of tmp36s) {
+        const supply = this.tmp36Supply.get(t.id) ?? 0;
+        t.e.v = 0.5 + 0.01 * t.celsius;
+        t.e.r = supply >= 2.7 ? 25 : 1e9;
+      }
       const vcPrev = Float64Array.from(state.vc);
       v = solve(c.nodeCount, c.elems, state, dt);
+      for (const t of tmp36s) {
+        const at = (n: number | undefined) => (n === undefined ? 0 : (v[n] ?? 0));
+        this.tmp36Supply.set(t.id, at(t.vcc) - at(t.gnd));
+      }
       this.time += dt;
       if (c.uno) this.uV = { v5: v[c.uno.n5v], vin: v[c.uno.nVin], reset: v[c.uno.nReset] };
       let burnedNow = false;
@@ -787,6 +808,26 @@ export class Engine {
                 Trigger: view.triggered ? "Locked" : "Free-running (no edge found)",
               },
             };
+          }
+          break;
+        }
+        case "tmp36": {
+          const raw = Number(part.props.celsius ?? 22);
+          const celsius = Math.max(-40, Math.min(125, Number.isFinite(raw) ? raw : 22));
+          const supply = nv(id, "vcc") - nv(id, "gnd");
+          const out = nv(id, "vout") - nv(id, "gnd");
+          const ok = supply >= 2.7;
+          parts[id] = {
+            v: out, i: 0, p: 0,
+            extra: { Temperature: `${celsius} °C`, Output: formatSI(out, "V"), Supply: ok ? "OK" : "Too low (needs 2.7 V)" },
+          };
+          if (!ok) {
+            warnings.push({
+              id: `nopower-${id}`, level: "info", part: id,
+              title: "Temperature sensor has no power",
+              why: `It sees ${formatSI(Math.max(0, supply), "V")} between +Vs and GND and needs 2.7 to 5.5 V. Until then its output does not drive, so an analog pin reads noise.`,
+              fix: "Connect +Vs to 5V and GND to GND.",
+            });
           }
           break;
         }
