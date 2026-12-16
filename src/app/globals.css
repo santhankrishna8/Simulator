@@ -767,3 +767,7 @@ input[type="range"] { width: 100%; accent-color: var(--accent); height: 28px; ma
   .diagram { max-height: 300px; border-color: #ccc; }
   .guide-code { background: #f4f4f4; color: #111; border: 1px solid #ccc; white-space: pre-wrap; }
 }
+
+.teaser-card.plain { border-color: var(--line-strong); background: var(--surface); }
+.teaser-card.plain:hover { background: var(--bg); }
+.teaser-card.plain b { color: var(--ink); }

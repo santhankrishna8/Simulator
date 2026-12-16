@@ -12,6 +12,7 @@ import BuildGuide from "./BuildGuide";
 import LessonLibrary from "./LessonLibrary";
 import ShareDialogs, { useShareLinks } from "./ShareDialogs";
 import Tutor from "./Tutor";
+import Welcome from "./Welcome";
 import { GraphicsDefs } from "./PartGraphics";
 
 const Dock = dynamic(() => import("./Dock"), { ssr: false });
@@ -228,6 +229,7 @@ export default function Workbench() {
       <LessonLibrary />
       <ShareDialogs />
       <BuildGuide />
+      <Welcome />
 
       <nav className="tabs" aria-label="Panels">
         <button type="button" aria-pressed={sheet === "parts"} onClick={() => toggleSheet("parts")}>Parts</button>
