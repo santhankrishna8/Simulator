@@ -120,7 +120,7 @@ export default function StartPage() {
               </ol>
             </div>
             <figure className={s.shot}>
-              <Hero example="lcdhello" />
+              <Hero example="lcdhello" defs={false} />
               <figcaption className={s.caption}>The Hello LCD example: an Arduino writing text to a 16×2 display.</figcaption>
             </figure>
           </div>
