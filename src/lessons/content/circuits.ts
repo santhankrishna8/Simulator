@@ -346,7 +346,7 @@ const transistor: Lesson = {
   minutes: 15,
   summary: "Use a transistor as an electronic switch: a tiny current controls a bigger one.",
   start: { doc: transistorStart(), code: "" },
-  next: "blink",
+  next: "temperature",
   steps: [
     {
       title: "Meet the transistor",
@@ -574,4 +574,82 @@ const capacitor: Lesson = {
   ],
 };
 
-export const circuitLessons: Lesson[] = [firstCircuit, voltage, button, capacitor, transistor];
+/* ------------------------------------------------------------------ */
+
+const tempBoard = () =>
+  doc([breadboard(), part("bat", "batteryAA2", -10, 18, { volts: 3 })], railWires());
+
+const temperature: Lesson = {
+  id: "temperature",
+  title: "Measure temperature with a sensor",
+  track: "circuits",
+  level: "Beginner",
+  minutes: 8,
+  summary: "Power a TMP36 temperature sensor and read the temperature from its output voltage.",
+  start: { doc: tempBoard(), code: "" },
+  next: "blink",
+  steps: [
+    {
+      title: "Add a temperature sensor",
+      body: [
+        "A **TMP36** is a small temperature sensor. It has three legs: **+Vs** (power), **Vout** (the output) and **GND**.",
+        "Plug a TMP36 into the middle of the breadboard. The three legs go in three different columns.",
+      ].join("\n\n"),
+      goals: [seated("tmp36", "A TMP36 is plugged into the breadboard")],
+      spotlight: ["tmp36"],
+      hint: "Drag it from the Parts list. Its three legs should land on three neighbouring columns.",
+      after: "The sensor turns temperature into a voltage on its middle leg.",
+      solution: (prev) => ({ ...prev, doc: add(prev.doc, [part("t1", "tmp36", 11, 12)]) }),
+    },
+    {
+      title: "Power the sensor",
+      body: [
+        "The sensor needs a supply between 2.7 V and 5.5 V. The two AA cells give 3 V, which is inside that range.",
+        "Connect the **+Vs** leg to the **+ rail** and the **GND** leg to the **− rail**.",
+      ].join("\n\n"),
+      goals: [
+        joined("+Vs reaches the + rail", { type: "tmp36", pin: "vcc" }, POS),
+        joined("GND reaches the − rail", { type: "tmp36", pin: "gnd" }, NEG),
+      ],
+      hint: "+Vs is the left leg in column 11 and GND is the right leg in column 13. Wire column 11 to the + rail and column 13 to the − rail.",
+      after: "The sensor is powered. Its middle leg now carries a voltage that follows the temperature.",
+      solution: (prev) => ({ ...prev, doc: add(prev.doc, [], [wire(hole(11, 14), hole(11, 17), RED), wire(hole(13, 14), hole(13, 18), BLACK)]) }),
+    },
+    {
+      title: "Read the temperature",
+      body: [
+        "Place a **multimeter** on the voltage setting. Connect its **COM** probe to the **− rail** and its **V** probe to the sensor's middle leg, **Vout**. Press **Run**.",
+        "The output is 0.5 V at 0 °C and rises 10 mV for every degree, so °C = (V − 0.5) × 100. At 22 °C the meter reads about 0.72 V.",
+      ].join("\n\n"),
+      goals: [
+        placed("meter", "A multimeter is on the bench"),
+        prop("meter", "mode", "It is set to voltage (V)", (v) => v === "V"),
+        joined("COM goes to the − rail", { type: "meter", pin: "com" }, NEG),
+        joined("V goes to Vout (middle leg)", { type: "meter", pin: "v" }, { type: "tmp36", pin: "vout" }),
+        running,
+        seen("The sensor output is between 0.6 V and 0.8 V", (c) => {
+          const t = partsOf(c, "tmp36")[0];
+          const v = t ? c.snap?.parts[t.id]?.v : undefined;
+          return v !== undefined && v > 0.6 && v < 0.8;
+        }),
+      ],
+      spotlight: ["meter"],
+      hint: "Click the black probe tip, then a hole in the − rail. Click the red probe tip, then a hole in column 12. Then press Run.",
+      after: "A reading of 0.72 V means (0.72 − 0.5) × 100 = 22 °C. An Arduino can read this voltage and do the same sum.",
+      solution: (prev) => ({
+        ...prev,
+        doc: add(prev.doc, [part("m1", "meter", 36, 22, { mode: "V" })], [wire(pin("m1", "com"), hole(29, 18), BLACK), wire(pin("m1", "v"), hole(12, 14), BLUE)]),
+      }),
+      demo: (d) => {
+        d.run(0.5);
+      },
+    },
+  ],
+  takeaways: [
+    "A TMP36 turns temperature into a voltage: 0.5 V at 0 °C plus 10 mV per degree.",
+    "Temperature in °C = (V − 0.5) × 100.",
+    "The sensor needs a supply between 2.7 V and 5.5 V.",
+  ],
+};
+
+export const circuitLessons: Lesson[] = [firstCircuit, voltage, button, capacitor, transistor, temperature];
