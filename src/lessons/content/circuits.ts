@@ -577,7 +577,7 @@ const capacitor: Lesson = {
 /* ------------------------------------------------------------------ */
 
 const tempBoard = () =>
-  doc([breadboard(), part("bat", "batteryAA2", -10, 18, { volts: 3 })], railWires());
+  doc([breadboard(), part("bat", "batteryAA2", -10, 18)], railWires());
 
 const temperature: Lesson = {
   id: "temperature",

@@ -39,7 +39,7 @@ These devices need exact timing, which the circuit solver's 0.2 ms steps cannot 
 
 **Phase 4: guided lessons**
 
-- **Sixteen lessons** in two tracks. Circuits: light an LED, voltage and the multimeter, control it with a button, capacitors and time, switch a load with a transistor. Arduino: blink, read a button, read a knob, move a servo, write to an LCD, measure distance with sound, see a signal with the oscilloscope, find devices on the I²C bus, draw on an OLED, mix colours with an RGB LED, count on a 7-segment display. Each is a short series of steps.
+- **Seventeen lessons** in two tracks. Circuits: light an LED, voltage and the multimeter, control it with a button, capacitors and time, switch a load with a transistor, measure temperature with a sensor. Arduino: blink, read a button, read a knob, move a servo, write to an LCD, measure distance with sound, see a signal with the oscilloscope, find devices on the I²C bus, draw on an OLED, mix colours with an RGB LED, count on a 7-segment display. Each is a short series of steps.
 - **Goals are checked against what you actually built.** "The resistor sits between the + rail and the LED's anode" is verified from your wiring, "the LED blinked" from the live simulation, and "your sketch calls `digitalWrite`" from the editor. Steps tick off as you go and the lesson moves on when you choose.
 - **Hints, "show me" and explanations.** Every step has a hint, a "Show me" that builds the answer (undoable, and it asks twice), and an explanation of what just happened using your circuit's real numbers.
 - **Parts light up** in the drawer when a step asks for them. Progress is saved in the browser.
