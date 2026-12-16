@@ -27,6 +27,7 @@ An electronics bench in the browser. Build circuits on a breadboard with real in
 - **16×2 LCD** with a full HD44780 controller (4-bit and 8-bit modes, custom characters, cursor, shifting), drawn with real 5×7 glyphs. Contrast depends on the V0 voltage, and the backlight on its own current.
 - **Oscilloscope**: two channels, time and volt scales, a rising-edge trigger, and automatic frequency, duty cycle and peak-to-peak readings.
 - **Serial plotter** tab that graphs the numbers your sketch prints, with `name:value` labels.
+- **TMP36 temperature sensor**: 0.5 V plus 10 mV per °C, set with a slider. It drives its output only when its supply is at least 2.7 V.
 
 These devices need exact timing, which the circuit solver's 0.2 ms steps cannot give. So pin changes reach them with their exact CPU cycle, and what they drive back reaches the chip at an exact cycle.
 
@@ -38,13 +39,17 @@ These devices need exact timing, which the circuit solver's 0.2 ms steps cannot 
 
 **Phase 4: guided lessons**
 
-- **Fourteen lessons** in two tracks. Circuits: light an LED, voltage and the multimeter, control it with a button, capacitors and time, switch a load with a transistor. Arduino: blink, read a button, read a knob, move a servo, write to an LCD, measure distance with sound, see a signal with the oscilloscope, find devices on the I²C bus, draw on an OLED. Each is a short series of steps (67 in all).
+- **Sixteen lessons** in two tracks. Circuits: light an LED, voltage and the multimeter, control it with a button, capacitors and time, switch a load with a transistor. Arduino: blink, read a button, read a knob, move a servo, write to an LCD, measure distance with sound, see a signal with the oscilloscope, find devices on the I²C bus, draw on an OLED, mix colours with an RGB LED, count on a 7-segment display. Each is a short series of steps.
 - **Goals are checked against what you actually built.** "The resistor sits between the + rail and the LED's anode" is verified from your wiring, "the LED blinked" from the live simulation, and "your sketch calls `digitalWrite`" from the editor. Steps tick off as you go and the lesson moves on when you choose.
 - **Hints, "show me" and explanations.** Every step has a hint, a "Show me" that builds the answer (undoable, and it asks twice), and an explanation of what just happened using your circuit's real numbers.
 - **Parts light up** in the drawer when a step asks for them. Progress is saved in the browser.
 - Every step of every lesson is tested: its model solution must pass all its goals when played the way a learner would, and a step must not already be complete when you arrive. Wrong answers (an LED with no resistor, a button wired around the resistor) are tested to be rejected.
 
 Lessons live in `src/lessons/`. To add one, write a `Lesson` in `src/lessons/content/`: the steps, their goals, and a model solution for each step. The tests then check it automatically.
+
+**Website pages**
+
+- A landing page at `/start` that shows real circuits drawn by the app itself, a first-visit welcome on the bench, friendly 404 and error pages, Open Graph metadata, `robots.txt` and a sitemap. Set `NEXT_PUBLIC_SITE_URL` to your domain for absolute links (on Vercel the production URL is used automatically).
 
 **Phase 5: AI tutor**
 
