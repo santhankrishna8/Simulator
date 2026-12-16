@@ -641,6 +641,24 @@ function Npn({ live }: GProps) {
   );
 }
 
+function Tmp36() {
+  const body = "M0.5 -10 V-24 A9.5 9.5 0 0 1 19.5 -24 V-10 Z";
+  return (
+    <g>
+      <Lead d="M0 0 V-10" />
+      <Lead d="M10 0 V-10" />
+      <Lead d="M20 0 V-10" />
+      <path d={body} fill="#1d1f21" />
+      <path d="M0.5 -10 V-24 A9.5 9.5 0 0 1 4 -31" fill="none" stroke="#fff" strokeOpacity={0.18} strokeWidth={1.2} />
+      <text x={10} y={-17} fontSize={4.4} textAnchor="middle" fill="#d3d8dc" fontFamily="var(--font-mono)">TMP36</text>
+      <text x={0} y={-3.5} fontSize={3.6} fill="#6b7175" fontFamily="var(--font-mono)" textAnchor="middle">+</text>
+      <text x={10} y={-3.5} fontSize={3.6} fill="#6b7175" fontFamily="var(--font-mono)" textAnchor="middle">V</text>
+      <text x={20} y={-3.5} fontSize={3.6} fill="#6b7175" fontFamily="var(--font-mono)" textAnchor="middle">−</text>
+      <path d={body} fill="url(#g-shade-h)" opacity={0.6} />
+    </g>
+  );
+}
+
 function RgbLed({ live }: GProps) {
   const ch = live?.channels ?? { r: 0, g: 0, b: 0 };
   const mix = (v: number) => Math.round(Math.min(255, 70 + v * 185));
@@ -1001,6 +1019,7 @@ export function PartGraphic({ part, live }: GProps) {
     case "breadboard": return <Breadboard />;
     case "uno": return <Uno part={part} live={live} />;
     case "npn": return <Npn part={part} live={live} />;
+    case "tmp36": return <Tmp36 />;
     case "rgbled": return <RgbLed part={part} live={live} />;
     case "sevenseg": return <SevenSeg part={part} live={live} />;
     case "relay": return <Relay part={part} live={live} />;
