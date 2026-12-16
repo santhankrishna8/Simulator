@@ -6,7 +6,7 @@ import s from "./start.module.css";
 export const metadata: Metadata = {
   title: "Simulator: learn electronics and Arduino by building",
   description:
-    "A breadboard, an Arduino Uno and real instruments in your browser. Circuits are solved live, sketches compile with avr-gcc, and 14 guided lessons check your wiring and code as you go.",
+    "A breadboard, an Arduino Uno and real instruments in your browser. Circuits are solved live, sketches compile with avr-gcc, and 17 guided lessons check your wiring and code as you go.",
 };
 
 const features = [
@@ -24,14 +24,14 @@ const features = [
   },
   {
     title: "Parts and instruments",
-    body: "Resistors, LEDs, an RGB LED, a 7-segment display, buttons, a potentiometer, a light sensor, a transistor, a relay, a motor, a servo, an ultrasonic sensor, a 16×2 LCD and a 128×64 OLED. Measure with a multimeter, an oscilloscope, a serial monitor and a plotter.",
+    body: "Resistors, LEDs, an RGB LED, a 7-segment display, buttons, a potentiometer, a light sensor, a temperature sensor (TMP36), a transistor, a relay, a motor, a servo, an ultrasonic sensor, a 16×2 LCD and a 128×64 OLED. Measure with a multimeter, an oscilloscope, a serial monitor and a plotter.",
   },
 ];
 
 const steps = [
   {
     title: "Read one short step",
-    body: "Each of the 14 lessons breaks a project into small steps with a clear goal, such as placing an LED or adding a resistor.",
+    body: "Each of the 17 lessons breaks a project into small steps with a clear goal, such as placing an LED or adding a resistor.",
   },
   {
     title: "Build it on the bench",
