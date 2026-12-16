@@ -83,7 +83,8 @@ export function describeBench(input: BenchInput): string {
   out.push(`PARTS${hasBoard ? " (a breadboard is on the bench)" : ""}:`);
   if (!parts.length) out.push("  (nothing on the bench yet)");
   for (const p of parts) {
-    const extra = describeProps(p.type, p.props);
+    const c = Number(p.props.celsius);
+    const extra = p.type === "tmp36" && Number.isFinite(c) ? `TMP36 temperature sensor set to ${c} °C, output ${(0.5 + c / 100).toFixed(2)} V` : describeProps(p.type, p.props);
     out.push(`  - ${name(p.id)}${extra ? `: ${extra}` : ""}`);
   }
 

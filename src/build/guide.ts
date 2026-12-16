@@ -51,6 +51,7 @@ const REAL: Partial<Record<PartType, (p: Part) => { name: string; note?: string 
   button: () => ({ name: "6 mm push button", note: "4-pin tactile switch" }),
   switch: () => ({ name: "SPDT slide switch" }),
   ldr: () => ({ name: "Photoresistor (LDR)" }),
+  tmp36: () => ({ name: "TMP36 temperature sensor", note: "TO-92 package; with the flat face toward you the legs are +Vs, Vout, GND" }),
   buzzer: () => ({ name: "Active buzzer, 5 V", note: "the + pin is marked" }),
   motor: () => ({ name: "Small DC hobby motor, 3 to 6 V" }),
   meter: () => ({ name: "Digital multimeter", note: "a tool for checking your build, not a part of the circuit" }),
