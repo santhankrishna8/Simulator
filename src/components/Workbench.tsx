@@ -1,6 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { buzz } from "@/audio";
 import { sim } from "@/sim/client";
@@ -159,7 +160,9 @@ export default function Workbench() {
             <rect x="1.5" y="1.5" width="21" height="21" rx="5" fill="var(--accent)" />
             <path d="M5 12h3.2l1.6-4.4 3.2 8.8 1.8-4.4H19" fill="none" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
-          <span>Simulator</span>
+          <Link href="/start" className="brand-link" title="About the simulator">
+            <span>Simulator</span>
+          </Link>
         </div>
 
         <div className="tools">
