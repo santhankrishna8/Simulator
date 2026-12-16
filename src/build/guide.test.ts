@@ -69,4 +69,9 @@ describe("build guide", () => {
     expect(guideOf("pwmscope").bom.find((b) => b.name === "Oscilloscope")?.note).toMatch(/not a part of the circuit/);
     expect(buildGuide({ parts: [], wires: [] }).bom).toEqual([]);
   });
+
+  it("names the TMP36 temperature sensor", () => {
+    const g = buildGuide({ parts: [{ id: "t1", type: "tmp36", x: 0, y: 0, props: { celsius: 22 } }], wires: [] } as unknown as Parameters<typeof buildGuide>[0]);
+    expect(g.bom.map((b) => b.name)).toContain("TMP36 temperature sensor");
+  });
 });
