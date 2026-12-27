@@ -1,6 +1,7 @@
 /** Sensors and controls that a sketch reads. Most are analog or slow, so the circuit solver carries their signals. */
 import { formatSI } from "./catalog";
-import { Device, type DeviceEnv, type DeviceLive, type Look, type Problem } from "./devices";
+import { Device, I2cDevice, type DeviceEnv, type DeviceLive, type Look, type Problem } from "./devices";
+import { gravity, Mpu6050, rotation } from "./mpu6050";
 
 /** Ohms of a pin that is not driving. */
 const OPEN = 1e9;
@@ -177,6 +178,84 @@ export class Pir extends Device {
         OUT: !this.powered ? "–" : this.high ? "HIGH (3.3 V)" : "LOW",
         "Goes LOW in": this.high ? secs : "–",
         State: !this.powered ? "No power (needs 4.5 to 20 V)" : warming ? "Warming up" : this.high ? "Triggered" : this.left > 0 ? `Ignoring movement for ${secs}` : "Ready",
+      },
+    };
+  }
+}
+
+/* ---------- MPU-6050 accelerometer and gyroscope (I²C) ---------- */
+
+/** Fastest the board turns after its sliders, in degrees a second: under the gyroscope's first full scale of 250. */
+const TURN_DPS = 180;
+
+export class Imu extends I2cDevice {
+  private chip = new Mpu6050();
+  private placed = false;
+  private high = false;
+  private ad0 = 0;
+
+  get address() {
+    return this.high ? 0x69 : 0x68;
+  }
+  get slave() {
+    return this.chip;
+  }
+
+  step(env: DeviceEnv) {
+    const was = this.powered;
+    this.powered = env.vcc >= 3.0;
+    const motion = this.chip.motion;
+    if (was && !this.powered) this.chip = new Mpu6050(); // losing power puts it back to sleep
+    this.chip.motion = motion;
+    this.ad0 = env.v("ad0");
+    this.high = this.ad0 > 1.65;
+
+    motion.celsius = setting(this.props, "celsius", 25, -40, 85);
+    // The board turns toward its sliders and slows as it arrives, so the gyroscope's rates add up to the change in angle.
+    const ease = (from: number, to: number): [number, number] => {
+      const left = to - from;
+      if (!this.placed || Math.abs(left) < 0.01) return [to, 0];
+      const rate = Math.min(TURN_DPS, Math.max(-TURN_DPS, left * 8));
+      return [from + rate * env.dt, rate];
+    };
+    [motion.pitch, motion.pitchRate] = ease(motion.pitch, setting(this.props, "pitch", 0, -90, 90));
+    [motion.roll, motion.rollRate] = ease(motion.roll, setting(this.props, "roll", 0, -180, 180));
+    this.placed = true;
+  }
+
+  problem(): Problem | null {
+    if (this.ad0 > 3.7) {
+      return {
+        level: "warn",
+        title: "AD0 has too much voltage",
+        why: `AD0 is at ${formatSI(this.ad0, "V")}. It goes straight to the chip, which runs on 3.3 V inside the module and can be damaged by more.`,
+        fix: "Connect AD0 to the Uno's 3.3V pin instead, or leave it unconnected for address 0x68.",
+      };
+    }
+    if (!this.chip.readAsleep) return null;
+    return {
+      level: "info",
+      title: "The accelerometer is asleep",
+      why: "The MPU-6050 starts in sleep mode to save power. Until a sketch wakes it, its measurements do not change.",
+      fix: "In setup(), write 0 to register 0x6B: beginTransmission(0x68), write(0x6B), write(0), endTransmission().",
+    };
+  }
+
+  load() {
+    return this.chip.asleep ? 3500 : 950; // about 1.4 mA for the module's light, and 3.9 mA for the chip awake
+  }
+
+  live(): DeviceLive {
+    const m = this.chip.motion;
+    const three = (v: number[], digits: number) => v.map((n) => (Math.abs(n) < 0.5 * 10 ** -digits ? 0 : n).toFixed(digits)).join(", ");
+    return {
+      extra: {
+        "Gravity X, Y, Z": `${three(gravity(m), 2)} g`,
+        "Turning X, Y, Z": `${three(rotation(m), 0)} °/s`,
+        "I²C address": `0x${this.address.toString(16)}`,
+        Bus: this.onBus ? "SDA to A4, SCL to A5" : "SDA and SCL are not wired to A4 and A5",
+        "Full scale": `±${this.chip.accelRange} g, ±${this.chip.gyroRange} °/s`,
+        State: !this.powered ? "No power (needs 3 to 5 V)" : this.chip.asleep ? "Asleep" : "Measuring",
       },
     };
   }

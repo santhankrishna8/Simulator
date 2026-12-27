@@ -72,6 +72,7 @@ const REAL: Partial<Record<PartType, (p: Part) => { name: string; note?: string 
   joystick: () => ({ name: "Analog joystick module (KY-023)", note: "5 pins: GND, +5V, VRx, VRy, SW; female-to-male jumper wires suit its header" }),
   rotary: () => ({ name: "Rotary encoder module (KY-040)", note: "5 pins: CLK, DT, SW, +, GND; one with a push switch and 20 clicks per turn" }),
   pir: () => ({ name: "HC-SR501 PIR motion sensor", note: "3 pins; lift off the white dome to see their names, as the order varies" }),
+  mpu6050: () => ({ name: "MPU-6050 accelerometer and gyroscope module (GY-521)", note: "8 pins, of which you need VCC, GND, SCL and SDA; the pins often need soldering" }),
 };
 
 function partName(p: Part): { name: string; note?: string } {
@@ -144,6 +145,8 @@ export function buildGuide(doc: Doc): Guide {
   if (has("joystick")) checks.push("Hold the joystick with its pins on the left, or left, right, up and down will be swapped around.");
   if (has("rotary")) checks.push("If the encoder counts backwards, swap its CLK and DT wires. If it sometimes counts twice, put a 100 nF capacitor from CLK to GND and another from DT to GND: real contacts bounce.");
   if (has("pir")) checks.push("Give the motion sensor a minute to settle after switching on. Turn its two small knobs gently, and start with the hold time (Tx) at its shortest.");
+  if (has("mpu6050")) checks.push("Lay the accelerometer flat to test it: Z should read about 16384 and X and Y near 0. A real one is off by a few hundred, so note what yours shows and subtract it.");
+  if (has("mpu6050") && has("rtc")) checks.push("The accelerometer and the clock module both use I²C address 0x68. Join the accelerometer's AD0 pin to 3.3V, not 5V, to move it to 0x69.");
   if (parts.some((p) => p.type in BATTERIES)) checks.push("Connect the battery last, after you have checked everything else. Never join the two battery leads directly: that is a short circuit and the battery will get hot.");
   if (onBoard && doc.wires.some((w) => onBoard(w.a) && onBoard(w.b))) checks.push("Press each wire and part firmly into its hole. A loose lead is the most common reason a circuit does not work.");
   checks.push("Before you power it on, compare every wire with this list, one at a time, and tick it off.");

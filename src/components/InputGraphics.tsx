@@ -173,3 +173,39 @@ export function PirGfx({ part }: GProps) {
     </g>
   );
 }
+
+/* ---------- MPU-6050 accelerometer ---------- */
+
+export function ImuGfx({ part }: GProps) {
+  const rad = Math.PI / 180;
+  const pitch = Number(part.props.pitch ?? 0) * rad, roll = Number(part.props.roll ?? 0) * rad;
+  // A spirit level: its bubble floats to whichever side is highest.
+  const bx = 58 - Math.sin(pitch) * 9, by = -44 - Math.sin(roll) * Math.cos(pitch) * 9;
+  const over = Math.cos(roll) < 0; // upside down
+  return (
+    <g>
+      {Array.from({ length: 8 }, (_, i) => <Lead key={i} d={`M${i * 10} 0 V-7`} />)}
+      <rect x={-7} y={-68} width={84} height={63} rx={2} fill="#1f56a8" />
+      <rect x={-7} y={-68} width={84} height={63} rx={2} fill="url(#g-shade-v)" opacity={0.35} />
+      {[-0.5, 70.5].map((x) => <circle key={x} cx={x} cy={-61} r={3.6} fill="#dbe4f0" stroke="#143a75" strokeWidth={0.8} />)}
+      <g fontSize={4} fill="#dfe8f7" textAnchor="middle" fontFamily={MONO}>
+        {["VCC", "GND", "SCL", "SDA", "XDA", "XCL", "AD0", "INT"].map((t, i) => <text key={t} x={i * 10} y={-9}>{t}</text>)}
+      </g>
+      <rect x={18} y={-53} width={18} height={18} rx={1} fill="#1b1d20" />
+      <circle cx={21} cy={-50} r={1.1} fill="#5a5f64" />
+      <text x={27} y={-42} fontSize={4} fill="#c9ced2" textAnchor="middle" fontFamily={MONO}>6050</text>
+      {/* which way its axes point */}
+      <g stroke="#fff" strokeWidth={0.9} fill="none" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M1 -26 H12 M9.6 -28 L12 -26 L9.6 -24 M1 -26 V-37 M-1 -34.6 L1 -37 L3 -34.6" />
+      </g>
+      <g fontSize={5} fill="#fff" fontFamily={MONO}>
+        <text x={13.5} y={-24.2}>X</text>
+        <text x={-0.6} y={-39}>Y</text>
+      </g>
+      <circle cx={58} cy={-44} r={14} fill={over ? "#c98a5a" : "#b7d98a"} stroke="#e8eef6" strokeWidth={1} />
+      <circle cx={58} cy={-44} r={5.6} fill="none" stroke="#2f4a1a" strokeWidth={0.7} />
+      <circle cx={bx} cy={by} r={4} fill="#f8ffe9" stroke="#5f8238" strokeWidth={0.7} />
+      <text x={58} y={-23} fontSize={4} fill="#dfe8f7" textAnchor="middle" fontFamily={MONO}>{over ? "UPSIDE DOWN" : "LEVEL"}</text>
+    </g>
+  );
+}

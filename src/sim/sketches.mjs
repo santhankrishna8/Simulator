@@ -705,4 +705,59 @@ void loop() {
   }
 }
 `,
+
+  tilt: `// Tilt meter: read an MPU-6050 with nothing but the Wire library.
+#include <Wire.h>
+
+const int MPU = 0x68;      // 0x69 if its AD0 pin is joined to 3.3V
+
+void setup() {
+  Serial.begin(9600);
+  Wire.begin();
+  Wire.beginTransmission(MPU);
+  Wire.write(0x6B);        // the power register
+  Wire.write(0);           // 0 wakes the chip up
+  if (Wire.endTransmission() != 0) {
+    Serial.println("No MPU-6050 found. Check SDA, SCL and the power.");
+    for (;;) {}            // stop here
+  }
+}
+
+// Every measurement is two bytes, the high one first.
+int readWord() {
+  int high = Wire.read();
+  int low = Wire.read();
+  return (high << 8) | low;
+}
+
+void loop() {
+  Wire.beginTransmission(MPU);
+  Wire.write(0x3B);                  // where the measurements start
+  Wire.endTransmission(false);       // keep the bus for the next line
+  Wire.requestFrom(MPU, 14);
+
+  float ax = readWord() / 16384.0;   // 16384 means 1 g
+  float ay = readWord() / 16384.0;
+  float az = readWord() / 16384.0;
+  float celsius = readWord() / 340.0 + 36.53;
+  float gx = readWord() / 131.0;     // 131 means 1 degree a second
+  float gy = readWord() / 131.0;
+  float gz = readWord() / 131.0;
+
+  // Gravity always points down, so how the axes share it gives the angles.
+  float pitch = atan2(-ax, sqrt(ay * ay + az * az)) * 180 / PI;
+  float roll = atan2(ay, az) * 180 / PI;
+
+  Serial.print("pitch ");
+  Serial.print(pitch, 1);
+  Serial.print("  roll ");
+  Serial.print(roll, 1);
+  Serial.print("  turning ");
+  Serial.print(sqrt(gx * gx + gy * gy + gz * gz), 0);
+  Serial.print(" deg/s  ");
+  Serial.print(celsius, 1);
+  Serial.println(" C");
+  delay(200);
+}
+`,
 };

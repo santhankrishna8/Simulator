@@ -435,6 +435,12 @@ function deviceExamples(): Example[] {
       w(pin("bz", "pos"), U("d8"), ORANGE), w(pin("bz", "neg"), U("gnd3"), BLACK),
     ],
   );
+  const tilt = make(
+    "tilt", "Tilt meter",
+    "An MPU-6050 feels which way is down. Move its pitch and roll sliders and watch the angles.",
+    [uno(-30, 2), p("imu", "mpu6050", 10, 20, { pitch: 0, roll: 0, celsius: 25 })],
+    [w(pin("imu", "vcc"), U("5v"), RED), w(pin("imu", "gnd"), U("gnd2"), BLACK), w(pin("imu", "scl"), U("a5"), YELLOW), w(pin("imu", "sda"), U("a4"), GREEN2)],
+  );
 
-  return [rgb, sevenseg, servo, servoKnob, ultrasonic, lcdhello, pwmscope, plotter, i2cscan, oledhello, weather, rainbow, codelock, shiftcount, clock, joystick, encoder, intruder];
+  return [rgb, sevenseg, servo, servoKnob, ultrasonic, lcdhello, pwmscope, plotter, i2cscan, oledhello, weather, rainbow, codelock, shiftcount, clock, joystick, encoder, intruder, tilt];
 }

@@ -394,7 +394,8 @@ export function compile(doc: Doc, rt: Runtime): Compiled {
       case "rtc":
       case "joystick":
       case "rotary":
-      case "pir": {
+      case "pir":
+      case "mpu6050": {
         const sup = DEVICE_SUPPLY[p.type];
         const vcc = N(id, sup.vcc), gnd = N(id, sup.gnd);
         const handle: DeviceHandle = { drivers: new Map(), vcc, gnd };
@@ -420,6 +421,8 @@ export function compile(doc: Doc, rt: Runtime): Compiled {
             elems.push({ k: "R", a: N(id, pin), b: gnd, r: Math.max(1, 10_000 * t), part: id, tag: "track" });
           }
         }
+        // The module holds AD0 low unless something pulls it up.
+        if (p.type === "mpu6050") elems.push({ k: "R", a: N(id, "ad0"), b: gnd, r: 4700, part: id, tag: "track" });
         if (p.type === "rotary") {
           // The module's own pull-up resistors; its contacts join CLK and DT to ground.
           for (const pin of ["clk", "dt"]) elems.push({ k: "R", a: vcc, b: N(id, pin), r: 10_000, part: id, tag: "track" });

@@ -8,7 +8,7 @@ import { OLED_H, OLED_W, pixel } from "@/sim/ssd1306";
 import type { Part } from "@/sim/model";
 import { KEYPAD } from "@/sim/pins";
 import { useStore } from "@/store";
-import { JoystickGfx, PirGfx, RotaryGfx } from "./InputGraphics";
+import { ImuGfx, JoystickGfx, PirGfx, RotaryGfx } from "./InputGraphics";
 
 /** SVG units per grid unit (0.1 inch). */
 export const U = 10;
@@ -1172,5 +1172,6 @@ export function PartGraphic({ part, live }: GProps) {
     case "joystick": return <JoystickGfx part={part} />;
     case "rotary": return <RotaryGfx part={part} />;
     case "pir": return <PirGfx part={part} />;
+    case "mpu6050": return <ImuGfx part={part} />;
   }
 }

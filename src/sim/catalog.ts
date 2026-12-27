@@ -38,7 +38,8 @@ export type PartType =
   | "meter"
   | "joystick"
   | "rotary"
-  | "pir";
+  | "pir"
+  | "mpu6050";
 
 export interface PinDef {
   id: string;
@@ -558,7 +559,7 @@ const defs: PartDef[] = [
     learn: {
       what: "A clock that keeps the date and time by itself. A coin cell on the module keeps it going when the project is switched off, which the Uno cannot do: millis() starts from zero every time.",
       wiring: "VCC to 5V, GND to GND, SDA to A4 and SCL to A5. In a sketch, #include <RTClib.h>, make an RTC_DS3231 rtc, call rtc.begin(), then read rtc.now(). If rtc.lostPower() is true, set the time once with rtc.adjust().",
-      limits: "Good to about a minute a year. It answers at I²C address 0x68, so it can share A4 and A5 with an OLED. It knows nothing of time zones or summer time. Its alarms and square-wave output are not simulated.",
+      limits: "Good to about a minute a year. It answers at I²C address 0x68, so it can share A4 and A5 with an OLED. An MPU-6050 also starts at 0x68: join its AD0 pin to 3.3V to move it. The clock knows nothing of time zones or summer time. Its alarms and square-wave output are not simulated.",
     },
   },
   {
@@ -922,6 +923,34 @@ const defs: PartDef[] = [
       what: "A passive infrared (PIR) sensor. Behind the white dome is a chip that feels body heat, and the dome splits the view into zones. When something warm moves from one zone to another, OUT goes HIGH and stays there for the hold time. With the jumper at H, more movement starts the hold time again. At L it always ends on time.",
       wiring: "VCC to 5V, GND to GND and OUT to a digital pin such as 2. Then digitalRead(2) is HIGH when someone moves. OUT is 3.3 V, which the Uno reads as HIGH, and it needs no resistor.",
       limits: "It sees movement, not presence: someone sitting still disappears. After OUT goes LOW the sensor ignores everything for 2.5 seconds. A real one needs up to a minute after power-on to settle, and may give false alarms meanwhile; here it takes 2 seconds and stays LOW. Its range knob (3 to 7 m) is not simulated. OUT can only signal: do not run a load from it.",
+    },
+  },
+  {
+    type: "mpu6050",
+    name: "Accelerometer",
+    category: "Input",
+    blurb: "MPU-6050, feels tilt and turning, I²C",
+    pins: [
+      { id: "vcc", x: 0, y: 0, label: "VCC (3 to 5 V)" },
+      { id: "gnd", x: 1, y: 0, label: "GND" },
+      { id: "scl", x: 2, y: 0, label: "SCL (clock)" },
+      { id: "sda", x: 3, y: 0, label: "SDA (data)" },
+      { id: "xda", x: 4, y: 0, label: "XDA (not used)" },
+      { id: "xcl", x: 5, y: 0, label: "XCL (not used)" },
+      { id: "ad0", x: 6, y: 0, label: "AD0 (address)" },
+      { id: "int", x: 7, y: 0, label: "INT (not simulated)" },
+    ],
+    box: { x: -0.8, y: -7, w: 8.6, h: 7.6 },
+    defaults: { pitch: 0, roll: 0, celsius: 25 },
+    props: [
+      { key: "pitch", label: "Pitch (about Y)", kind: "range", min: -90, max: 90, step: 1, unit: "°", live: true, lowLabel: "−90°", highLabel: "90°" },
+      { key: "roll", label: "Roll (about X)", kind: "range", min: -180, max: 180, step: 1, unit: "°", live: true, lowLabel: "−180°", highLabel: "180°" },
+      { key: "celsius", label: "Temperature", kind: "range", min: -40, max: 85, step: 1, unit: "°C", live: true, lowLabel: "−40 °C", highLabel: "85 °C" },
+    ],
+    learn: {
+      what: "It feels acceleration and rotation along three axes, like the sensor that turns a phone's screen. Lying still it only feels gravity, 1 g straight up. How that is shared between X, Y and Z tells the tilt. The gyroscope measures how fast it turns, in degrees a second, and reads 0 when it stops.",
+      wiring: "VCC to 5V, GND to GND, SCL to A5 and SDA to A4. Its address is 0x68; joining AD0 to 3.3V makes it 0x69. It starts asleep, so a sketch must first write 0 to register 0x6B. Then read 14 bytes from register 0x3B. At first 16384 means 1 g, and 131 means 1 degree a second.",
+      limits: "Move a slider and the board turns there smoothly, at up to 180 degrees a second. Only gravity is felt, not shaking, and there is no yaw. A real one has noise and small offsets, and adding up its gyroscope readings drifts over time; this one is exact. The INT pin, FIFO buffer and built-in motion processor (DMP) are not simulated, so libraries that use them will not work.",
     },
   },
 ];
