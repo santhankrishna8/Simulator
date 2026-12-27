@@ -156,15 +156,15 @@ export const ANALOG_EXAMPLES: Example[] = [
     doc: {
       parts: [
         board(), p("bat", "batteryAA4", -16, 18), p("u1", "logic", 8, 11, { fn: "xor" }),
-        p("r1", "resistor", 6, 13, { ohms: 470 }), p("led1", "led", 6, 12, { color: "yellow" }),
+        p("r1", "resistor", 6, 13, { ohms: 470 }), p("led1", "led", 4, 12, { color: "yellow" }),
         p("btn1", "button", 17, 8), p("btn2", "button", 22, 8),
         p("r2", "resistor", 19, 12, { ohms: 10000 }), p("r3", "resistor", 24, 13, { ohms: 10000 }),
       ],
       wires: [
         ...power(),
-        w(hole(2, 17), hole(2, 1), RED), w(hole(3, 18), hole(3, 2), BLACK), // both supplies to the top rails too
+        w(hole(29, 17), hole(29, 1), RED), w(hole(27, 18), hole(27, 2), BLACK), // both supplies to the top rails too
         w(hole(8, 5), hole(8, 1), RED), w(hole(14, 15), hole(14, 18), BLACK),
-        w(hole(7, 15), hole(7, 18), BLACK),
+        w(hole(6, 14), hole(4, 14), YELLOW), w(hole(5, 15), hole(5, 18), BLACK),
         w(hole(17, 15), hole(17, 17), RED), w(hole(22, 15), hole(22, 17), RED),
         w(hole(23, 15), hole(23, 18), BLACK), w(hole(28, 15), hole(28, 18), BLACK),
         w(hole(8, 14), hole(19, 14), GREEN), w(hole(9, 15), hole(24, 15), BLUE),
