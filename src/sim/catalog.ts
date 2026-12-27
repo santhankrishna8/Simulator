@@ -37,7 +37,8 @@ export type PartType =
   | "motor"
   | "meter"
   | "stepper"
-  | "l293d";
+  | "l293d"
+  | "matrix8x8";
 
 export interface PinDef {
   id: string;
@@ -907,6 +908,28 @@ const defs: PartDef[] = [
       what: "Four strong switches, used in pairs. A motor between two outputs turns one way when the first is high and the second low, and the other way when they swap. This is called an H-bridge. The Uno's pins only give the orders: the motor's current comes from its own supply.",
       wiring: "Place it across the centre gap, notch to the left. VCC1 to 5V for the chip, VCC2 to the motor battery's +, and all grounds together: battery −, chip GND and Arduino GND. The motor goes between 1Y and 2Y, 1A and 2A go to digital pins, and EN1,2 goes to a PWM pin, where analogWrite sets the speed.",
       limits: "600 mA for each output, with short peaks of 1.2 A. The chip loses 1.5 to 2.6 V, so a 6 V battery gives the motor about 4.5 V. VCC2 should be at least as high as VCC1, up to 36 V. If it gets too hot it switches off until it cools. An input or enable pin left unconnected counts as low here; on a real chip it may float high, so connect it.",
+    },
+  },
+  {
+    type: "matrix8x8",
+    name: "LED matrix",
+    category: "Output",
+    blurb: "8×8 LEDs with a MAX7219 chip",
+    pins: [
+      { id: "vcc", x: 0, y: 0, label: "VCC (5 V)" },
+      { id: "gnd", x: 1, y: 0, label: "GND" },
+      { id: "din", x: 2, y: 0, label: "DIN (data in)" },
+      { id: "cs", x: 3, y: 0, label: "CS (chip select)" },
+      { id: "clk", x: 4, y: 0, label: "CLK (clock)" },
+      { id: "dout", x: 6, y: 0, label: "DOUT (to the next module)" },
+    ],
+    box: { x: -3.7, y: -19.8, w: 13.4, h: 20.4 },
+    defaults: {},
+    props: [],
+    learn: {
+      what: "64 LEDs in a square, and a chip that lights them one row at a time, so fast that the eye sees them all. The sketch sends the chip 16 bits at a time: a register number, then a value. Registers 1 to 8 hold the picture, one row each, and the others set it up.",
+      wiring: "VCC to 5V, GND to GND, and DIN, CS and CLK to three digital pins. Set CS LOW, use shiftOut() for the register and then the value, and set CS HIGH. In setup(), send 7 to register 11 (use all rows), 1 to register 12 (wake up) and a brightness of 0 to 15 to register 10. The SPI library works too, with DIN on 11 and CLK on 13. To add a module, join DOUT to its DIN and share the other wires.",
+      limits: "Needs 4 to 5.5 V. With every LED on at full brightness it draws about 320 mA, so keep the brightness low on USB power. Here register 1 is the top row and the highest bit is the left-hand LED; some real modules are turned a quarter or mirrored. The chip keeps its last picture when the Arduino restarts.",
     },
   },
 ];

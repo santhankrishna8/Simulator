@@ -657,4 +657,92 @@ void loop() {
   delay(10);
 }
 `,
+
+  matrixicons: `// LED matrix: draw small moving pictures on 64 LEDs with only three pins.
+const int DATA = 11;      // DIN
+const int CLOCK = 13;     // CLK
+const int SELECT = 10;    // CS
+
+// Each picture is eight rows of eight dots: 1 is on, 0 is off.
+const byte PICTURES[4][8] = {
+  {   // small heart
+    B00000000,
+    B00100100,
+    B01111110,
+    B01111110,
+    B00111100,
+    B00011000,
+    B00000000,
+    B00000000
+  },
+  {   // big heart
+    B01100110,
+    B11111111,
+    B11111111,
+    B11111111,
+    B01111110,
+    B00111100,
+    B00011000,
+    B00000000
+  },
+  {   // smile
+    B00111100,
+    B01000010,
+    B10100101,
+    B10000001,
+    B10100101,
+    B10011001,
+    B01000010,
+    B00111100
+  },
+  {   // wink
+    B00111100,
+    B01000010,
+    B10000101,
+    B10000001,
+    B10100101,
+    B10011001,
+    B01000010,
+    B00111100
+  }
+};
+
+// The chip takes a register number, then a value. It acts on them when SELECT goes HIGH.
+void send(byte reg, byte value) {
+  digitalWrite(SELECT, LOW);
+  shiftOut(DATA, CLOCK, MSBFIRST, reg);
+  shiftOut(DATA, CLOCK, MSBFIRST, value);
+  digitalWrite(SELECT, HIGH);
+}
+
+void show(int picture, int howLong) {
+  for (int row = 0; row < 8; row++) {
+    send(row + 1, PICTURES[picture][row]);      // registers 1 to 8 are the rows
+  }
+  delay(howLong);
+}
+
+void setup() {
+  pinMode(DATA, OUTPUT);
+  pinMode(CLOCK, OUTPUT);
+  pinMode(SELECT, OUTPUT);
+  digitalWrite(SELECT, HIGH);
+
+  send(15, 0);     // display test off
+  send(9, 0);      // plain dots, not digits
+  send(11, 7);     // use all eight rows
+  send(10, 3);     // brightness, 0 to 15
+  send(12, 1);     // wake up
+}
+
+void loop() {
+  for (int beat = 0; beat < 3; beat++) {
+    show(0, 400);
+    show(1, 250);
+  }
+  show(2, 900);
+  show(3, 250);
+  show(2, 600);
+}
+`,
 };

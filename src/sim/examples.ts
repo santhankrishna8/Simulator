@@ -432,6 +432,15 @@ function deviceExamples(): Example[] {
       w(hole(24, 5), hole(23, 2), BLACK), w(hole(26, 5), hole(26, 1), RED), w(U("a0"), hole(25, 7), ORANGE),
     ],
   );
+  const matrixicons = make(
+    "matrixicons", "LED matrix pictures",
+    "A heart beats and a face winks on 64 LEDs, with only three pins and shiftOut().",
+    [uno(-30, 2), p("mx", "matrix8x8", 10, 20)],
+    [
+      w(pin("mx", "vcc"), U("5v"), RED), w(pin("mx", "gnd"), U("gnd2"), BLACK),
+      w(pin("mx", "din"), U("d11"), YELLOW), w(pin("mx", "cs"), U("d10"), GREEN2), w(pin("mx", "clk"), U("d13"), BLUE),
+    ],
+  );
 
-  return [rgb, sevenseg, servo, servoKnob, ultrasonic, lcdhello, pwmscope, plotter, i2cscan, oledhello, weather, rainbow, codelock, shiftcount, clock, stepturn, motorknob];
+  return [rgb, sevenseg, servo, servoKnob, ultrasonic, lcdhello, pwmscope, plotter, i2cscan, oledhello, weather, rainbow, codelock, shiftcount, clock, stepturn, motorknob, matrixicons];
 }

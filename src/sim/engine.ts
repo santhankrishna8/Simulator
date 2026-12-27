@@ -4,6 +4,7 @@ import {
 } from "./devices";
 import type { I2cSlave } from "./i2c";
 import { L293d } from "./l293d";
+import { Matrix8x8 } from "./max7219";
 import { CPU_HZ, Mcu, UNO_PIN_IDS, makeEeprom, parseHex, type PinMode } from "./mcu";
 import { compile, type Compiled, type Doc, type PinRef, type Runtime, type UnoHandle } from "./model";
 import { DEVICE_SUPPLY, I2C_SCL, I2C_SDA, isDevice } from "./pins";
@@ -112,6 +113,7 @@ const DEVICE_INFO: Record<string, { name: string; volts: string; make: new (ctx:
   keypad: { name: "Keypad", volts: "no", make: Keypad },
   stepper: { name: "Stepper motor", volts: "about 5", make: Stepper },
   l293d: { name: "Motor driver", volts: "4.5 to 7", make: L293d },
+  matrix8x8: { name: "LED matrix", volts: "4 to 5.5", make: Matrix8x8 },
 };
 
 const OFF = 1e9; // ohms: an unpowered or high-impedance pin
@@ -933,7 +935,8 @@ export class Engine {
         case "rtc":
         case "oled":
         case "stepper":
-        case "l293d": {
+        case "l293d":
+        case "matrix8x8": {
           const dev = this.devices.get(id);
           const sup = DEVICE_SUPPLY[part.type];
           const supply = nv(id, sup.vcc) - nv(id, sup.gnd);

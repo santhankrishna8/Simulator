@@ -110,3 +110,42 @@ export function L293dGfx() {
     </g>
   );
 }
+
+const EIGHT = [0, 1, 2, 3, 4, 5, 6, 7];
+
+export function MatrixGfx({ live }: { live?: PartLive }) {
+  const m = live?.matrix;
+  // Eyes see dim light as brighter than the numbers say, so lift low values.
+  const glow = m ? 0.45 + 0.55 * Math.pow(m.level, 0.45) : 0;
+  return (
+    <g>
+      {[0, 10, 20, 30, 40, 60].map((x) => <Lead key={x} d={`M${x} 0 V-10`} />)}
+      <rect x={-37} y={-198} width={134} height={192} rx={3} fill="#b3262d" />
+      <rect x={-37} y={-198} width={134} height={192} rx={3} fill="url(#g-shade-v)" opacity={0.3} />
+      {[[-31, -13], [91, -13]].map(([x, y]) => <circle key={x} cx={x} cy={y} r={3.4} fill="#e9ecee" stroke="#c9a227" strokeWidth={1.2} />)}
+      <rect x={-20} y={-56} width={100} height={24} rx={1.5} fill="#1c1e20" />
+      <text x={30} y={-41} fontSize={8} fill="#c9ced2" textAnchor="middle" fontFamily={MONO}>MAX7219</text>
+      {Array.from({ length: 10 }, (_, i) => [
+        <rect key={`t${i}`} x={-16.5 + i * 10} y={-60} width={3} height={4} fill="#b4b8bc" />,
+        <rect key={`b${i}`} x={-16.5 + i * 10} y={-32} width={3} height={4} fill="#b4b8bc" />,
+      ])}
+      <g fontSize={4.4} fill="#fbe9e9" textAnchor="middle" fontFamily={MONO}>
+        {["VCC", "GND", "DIN", "CS", "CLK"].map((t, i) => <text key={t} x={i * 10} y={-14}>{t}</text>)}
+        <text x={61} y={-14}>DOUT</text>
+      </g>
+      <rect x={-33} y={-194} width={126} height={126} rx={2} fill="#1a1b1d" />
+      {EIGHT.map((r) => EIGHT.map((c) => {
+        const on = !!m && !!(m.rows[r] & (0x80 >> c));
+        const x = -25 + c * 15.7, y = -186 + r * 15.7;
+        return (
+          <g key={`${r}${c}`}>
+            {on && <circle cx={x} cy={y} r={9} fill="#ff3b30" opacity={0.3 * glow} />}
+            <circle cx={x} cy={y} r={6} fill="#4a2c2c" />
+            {on && <circle cx={x} cy={y} r={6} fill="#ff4a3d" opacity={glow} />}
+            {on && <circle cx={x} cy={y} r={3} fill="#ffb3a8" opacity={glow * 0.8} />}
+          </g>
+        );
+      }))}
+    </g>
+  );
+}

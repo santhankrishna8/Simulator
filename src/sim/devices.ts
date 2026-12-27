@@ -8,6 +8,7 @@ import type { I2cSlave } from "./i2c";
 import { Ssd1306, type OledLive } from "./ssd1306";
 import { CPU_HZ, type PinMode } from "./mcu";
 import { Ds3231 } from "./ds3231";
+import type { MatrixLive } from "./max7219";
 import { KEYPAD } from "./pins";
 
 export type { LcdLive };
@@ -20,6 +21,7 @@ export interface DeviceLive {
   /** Colour of each light on a strip, 0..255 per channel. */
   pixels?: [number, number, number][];
   extra?: Record<string, string>;
+  matrix?: MatrixLive;
   /** Brightness 0..1 of each indicator light. */
   channels?: Record<string, number>;
 }

@@ -15,6 +15,7 @@ export const DEVICE_SUPPLY: Record<string, { vcc: string; gnd: string }> = {
   shiftreg: { vcc: "vcc", gnd: "gnd" },
   rtc: { vcc: "vcc", gnd: "gnd" },
   stepper: { vcc: "vcc", gnd: "gnd" },
+  matrix8x8: { vcc: "vcc", gnd: "gnd" },
   l293d: { vcc: "vcc1", gnd: "gnd1" },
 };
 

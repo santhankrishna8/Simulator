@@ -193,6 +193,7 @@ const DRIVEN: Partial<Record<PartType, string[]>> = {
   hcsr04: ["echo"],
   dht11: ["data"],
   shiftreg: ["qa", "qb", "qc", "qd", "qe", "qf", "qg", "qh", "qhs"],
+  matrix8x8: ["dout"],
 };
 
 /** Saturation current for a diode that drops `vf` volts at `i0` amps. */
@@ -395,7 +396,8 @@ export function compile(doc: Doc, rt: Runtime): Compiled {
       case "shiftreg":
       case "rtc":
       case "stepper":
-      case "l293d": {
+      case "l293d":
+      case "matrix8x8": {
         const sup = DEVICE_SUPPLY[p.type];
         const vcc = N(id, sup.vcc), gnd = N(id, sup.gnd);
         const handle: DeviceHandle = { drivers: new Map(), vcc, gnd };
