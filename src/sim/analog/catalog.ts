@@ -20,4 +20,22 @@ export const ANALOG_DEFS: PartDef[] = [
       limits: "Rated 1 W (1N4728A, 1N4733A and 1N4739A). It needs a few milliamps to hold its voltage, and the 3.3 V type is noticeably softer than the others. A burnt one here stops conducting; a real one often fails as a short circuit. Drift with temperature is not simulated.",
     },
   },
+  {
+    type: "inductor",
+    name: "Inductor",
+    category: "Basics",
+    blurb: "A coil: resists changes in current",
+    pins: [
+      { id: "a", x: 0, y: 0, label: "Lead 1" },
+      { id: "b", x: 2, y: 0, label: "Lead 2" },
+    ],
+    box: { x: -1.1, y: -5, w: 4.2, h: 5.4 },
+    defaults: { henries: "0.1" },
+    props: [{ key: "henries", label: "Inductance", kind: "choice", options: [{ value: "0.0001", label: "100 µH" }, { value: "0.001", label: "1 mH" }, { value: "0.01", label: "10 mH" }, { value: "0.1", label: "100 mH" }] }],
+    learn: {
+      what: "A coil of wire around a magnetic core. Current in it cannot change suddenly: it builds up over L ÷ R seconds, and when you break the circuit the coil pushes on, making whatever voltage it takes to keep the current flowing.",
+      wiring: "It works either way round. Put a resistor in series to set the final current. If something switches it off, give the current a way to carry on, such as a diode across the coil.",
+      limits: "A choke this size carries about 1.5 A at 100 µH, down to 60 mA at 100 mH, whose thin wire has 90 Ω of its own. Time moves here in steps of 0.2 ms, so faster changes, and ringing with small capacitors, are smoothed away. The loss of inductance above the rated current is warned about but not simulated.",
+    },
+  },
 ];

@@ -34,6 +34,16 @@ export interface Probe {
   part: Part;
 }
 
+/** A coil whose current has just lost its path. */
+export interface Kick {
+  /** Voltage at the end of the coil that shot up. */
+  top: number;
+  /** Energy it let go of. */
+  joules: number;
+  /** Known to be an open circuit, however small the solver's time step makes the voltage look. */
+  sure?: boolean;
+}
+
 export interface Report {
   live: PartLive;
   warnings: Warning[];
@@ -47,6 +57,8 @@ export abstract class AnalogPart {
 
   /** After each solved step. A returned text is why the part has just been destroyed. */
   abstract step(p: Probe): string | void;
+  /** A coil has let go somewhere in the circuit. A returned text means it destroyed the part. */
+  kicked?(p: Probe, k: Kick): string | void;
   abstract report(p: Probe, burned: string | undefined): Report;
 
   /** A new frame: forget the averages. */

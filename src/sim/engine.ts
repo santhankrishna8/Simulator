@@ -1,4 +1,5 @@
 import { AnalogBench, isAnalog } from "./analog/bench";
+import type { Kick } from "./analog/part";
 import { BATTERIES, HOLE_BY_ID, formatSI } from "./catalog";
 import {
   Device, Dht11, HcSr04, I2cDevice, Keypad, Lcd1602, NeoPixel, Oled, Rtc, Servo, ShiftReg, type DeviceCtx, type DeviceLive,
@@ -546,7 +547,7 @@ export class Engine {
       this.time += dt;
       if (c.uno) this.uV = { v5: v[c.uno.n5v], vin: v[c.uno.nVin], reset: v[c.uno.nReset] };
       let burnedNow = false;
-      const kicks: number[] = [];
+      const kicks: Kick[] = [];
 
       c.elems.forEach((e, idx) => {
         if (idx >= c.analogFrom) return;
@@ -587,7 +588,7 @@ export class Engine {
           // time step hides the size of that spike, so detect the event itself.
           const before = this.coilI.get(e.part) ?? 0;
           const now = state.il[idx];
-          if (Math.abs(before) >= 0.005 && Math.abs(now) <= 0.2 * Math.abs(before)) kicks.push(Math.max(v[e.a], v[e.b]));
+          if (Math.abs(before) >= 0.005 && Math.abs(now) <= 0.2 * Math.abs(before)) kicks.push({ top: Math.max(v[e.a], v[e.b]), joules: 0.5 * e.l * before * before });
           this.coilI.set(e.part, now);
           return;
         }
@@ -642,10 +643,11 @@ export class Engine {
         }
       });
 
-      for (const top of kicks) {
+      this.analog.kicks(c, v, state, dt, kicks);
+      for (const { top, sure } of kicks) {
         for (const q of c.elems) {
           if (q.k !== "Q" || this.burned.has(q.part)) continue;
-          if (Math.abs(v[q.c] - top) < 2 && v[q.c] - v[q.e] > 15) {
+          if (Math.abs(v[q.c] - top) < 2 && v[q.c] - v[q.e] > (sure ? 1 : 15)) {
             this.burned.add(q.part);
             this.burnWhy.set(q.part, "spike");
             burnedNow = true;
@@ -653,7 +655,7 @@ export class Engine {
         }
       }
 
-      if (this.analog.step(c, v, state, dt, this.time, this.burned)) burnedNow = true;
+      if (this.analog.step(c, v, state, dt, this.time, this.burned, kicks)) burnedNow = true;
 
       for (const sp of scopeParts) {
         const g = c.nodeOf.get(`${sp.id}.gnd`), a = c.nodeOf.get(`${sp.id}.ch1`), b = c.nodeOf.get(`${sp.id}.ch2`);

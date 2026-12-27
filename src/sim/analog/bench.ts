@@ -1,7 +1,8 @@
 import { CATALOG, type PartType } from "../catalog";
 import type { Part } from "../model";
 import { currentOf, type Elem, type SolveState } from "../solver";
-import type { AnalogKind, AnalogNet, AnalogPart, Probe, Report } from "./part";
+import { inductor } from "./inductor";
+import type { AnalogKind, AnalogNet, AnalogPart, Kick, Probe, Report } from "./part";
 import { zener } from "./zener";
 
 /**
@@ -9,7 +10,7 @@ import { zener } from "./zener";
  * own currents and temperatures, and explains its own faults. The engine only passes them along.
  */
 
-const KINDS: Partial<Record<PartType, AnalogKind>> = { zener };
+const KINDS: Partial<Record<PartType, AnalogKind>> = { zener, inductor };
 
 export const isAnalog = (type: PartType) => Object.hasOwn(KINDS, type);
 
@@ -111,13 +112,28 @@ export class AnalogBench {
     };
   }
 
+  /** Inductors that lost their current in this step, added to the relays the engine has already found. */
+  kicks(c: AnalogCircuit, v: Float64Array, state: SolveState, dt: number, out: Kick[]) {
+    this.each(c, (key, e, idx) => {
+      if (e.k !== "L") return;
+      const before = Math.abs((this.kept.get(key) as number | undefined) ?? 0), now = state.il[idx];
+      this.kept.set(key, now);
+      // A diode across the coil keeps some of the current going, or (in a small coil, whose voltage
+      // within one step stays under a diode's drop) cannot be told apart from a gap. Leave those be.
+      if (before < 0.005 || Math.abs(now) > 0.2 * before || (before * e.l) / dt < 1.2) return;
+      out.push({ top: Math.max(v[e.a], v[e.b]), joules: 0.5 * e.l * before * before, sure: true });
+    });
+  }
+
   /** After each solve. Returns true if something was destroyed, which changes the circuit. */
-  step(c: AnalogCircuit, v: Float64Array, state: SolveState, dt: number, time: number, burned: Set<string>): boolean {
+  step(c: AnalogCircuit, v: Float64Array, state: SolveState, dt: number, time: number, burned: Set<string>, kicks: Kick[]): boolean {
     let changed = false;
     for (const net of c.analog) {
       const id = net.part.id;
       if (burned.has(id)) continue;
-      const why = this.parts.get(id)!.it.step(this.probe(net, v, state, dt, time));
+      const it = this.parts.get(id)!.it, probe = this.probe(net, v, state, dt, time);
+      let why = it.step(probe);
+      if (it.kicked) for (const k of kicks) why ??= it.kicked(probe, k);
       if (!why) continue;
       burned.add(id);
       this.why.set(id, why);
