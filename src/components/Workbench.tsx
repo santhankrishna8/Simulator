@@ -16,6 +16,7 @@ import ShareDialogs, { useShareLinks } from "./ShareDialogs";
 import Tutor from "./Tutor";
 import Welcome from "./Welcome";
 import { GraphicsDefs } from "./PartGraphics";
+import { ThemeButton } from "./Theme";
 
 const Dock = dynamic(() => import("./Dock"), { ssr: false });
 
@@ -175,7 +176,7 @@ export default function Workbench() {
         <div className="brand">
           <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden>
             <rect x="1.5" y="1.5" width="21" height="21" rx="5" fill="var(--accent)" />
-            <path d="M5 12h3.2l1.6-4.4 3.2 8.8 1.8-4.4H19" fill="none" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+            <path d="M5 12h3.2l1.6-4.4 3.2 8.8 1.8-4.4H19" fill="none" stroke="var(--on-accent)" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
           <Link href="/start" className="brand-link" title="About the simulator">
             <span>Simulator</span>
@@ -227,6 +228,7 @@ export default function Workbench() {
         </div>
 
         <div className="run">
+          <ThemeButton />
           <Clock />
           {hasSnapshot && (
             <button type="button" className="btn" onClick={resetSim} aria-label="Reset">

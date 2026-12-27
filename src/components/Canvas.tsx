@@ -492,7 +492,7 @@ export default function Canvas() {
             return (
               <g key={w.id} className="wire">
                 {selected && <path d={d} className="wire-selected" />}
-                <path d={d} stroke="rgba(0,0,0,0.3)" strokeWidth={4.4} fill="none" strokeLinecap="round" transform="translate(0 0.8)" />
+                <path d={d} stroke="var(--wire-edge)" strokeWidth={4.4} fill="none" strokeLinecap="round" transform="translate(0 0.8)" />
                 <path d={d} stroke={w.color} strokeWidth={3.4} fill="none" strokeLinecap="round" />
                 <path d={d} stroke="#fff" strokeOpacity={0.28} strokeWidth={0.9} fill="none" strokeLinecap="round" transform="translate(-0.5 -0.6)" />
                 {showFlow && Math.abs(amps) > 1e-6 && (

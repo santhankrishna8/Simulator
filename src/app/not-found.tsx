@@ -43,7 +43,7 @@ const primary: CSSProperties = {
   padding: "8px 14px",
   borderRadius: 6,
   background: "var(--accent)",
-  color: "#fff",
+  color: "var(--on-accent)",
   textDecoration: "none",
   fontSize: 14,
   fontWeight: 500,

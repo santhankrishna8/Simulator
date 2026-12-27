@@ -20,17 +20,20 @@ const theme = EditorView.theme({
   "&.cm-focused .cm-cursor": { borderLeftColor: "var(--accent)" },
   ".cm-selectionBackground, &.cm-focused .cm-selectionBackground": { backgroundColor: "var(--accent-wash) !important" },
   ".cm-tooltip": { border: "1px solid var(--line-strong)", borderRadius: "8px", backgroundColor: "var(--surface)", color: "var(--ink)", fontFamily: "var(--font-sans)" },
+  ".cm-panels": { backgroundColor: "var(--sunk)", color: "var(--ink)" },
+  ".cm-textfield": { backgroundColor: "var(--surface)", color: "var(--ink)", border: "1px solid var(--line-strong)" },
+  ".cm-button": { backgroundImage: "none", backgroundColor: "var(--surface)", color: "var(--ink)", border: "1px solid var(--line-strong)" },
   ".cm-diagnostic-error": { borderLeft: "3px solid var(--danger)" },
 });
 
 const highlight = HighlightStyle.define([
-  { tag: [t.keyword, t.controlKeyword, t.operatorKeyword, t.modifier], color: "#0d7480", fontWeight: "500" },
-  { tag: [t.typeName, t.standard(t.typeName)], color: "#7a4a9e" },
-  { tag: [t.string, t.character], color: "#8a5a00" },
-  { tag: [t.number, t.bool, t.null], color: "#b3261e" },
-  { tag: [t.lineComment, t.blockComment], color: "#72848d", fontStyle: "italic" },
-  { tag: [t.function(t.variableName), t.function(t.propertyName)], color: "#1f5ea8" },
-  { tag: [t.macroName, t.processingInstruction, t.meta], color: "#7a4a9e" },
+  { tag: [t.keyword, t.controlKeyword, t.operatorKeyword, t.modifier], color: "var(--syn-keyword)", fontWeight: "500" },
+  { tag: [t.typeName, t.standard(t.typeName)], color: "var(--syn-type)" },
+  { tag: [t.string, t.character], color: "var(--syn-string)" },
+  { tag: [t.number, t.bool, t.null], color: "var(--syn-number)" },
+  { tag: [t.lineComment, t.blockComment], color: "var(--syn-comment)", fontStyle: "italic" },
+  { tag: [t.function(t.variableName), t.function(t.propertyName)], color: "var(--syn-call)" },
+  { tag: [t.macroName, t.processingInstruction, t.meta], color: "var(--syn-type)" },
 ]);
 
 export default function Editor() {
@@ -58,6 +61,8 @@ export default function Editor() {
     <CodeMirror
       value={code}
       height="100%"
+      // The colours are ours; the component's own light theme would paint a white background over them.
+      theme="none"
       basicSetup={{ foldGutter: false, highlightActiveLine: true, autocompletion: false }}
       extensions={[cpp(), theme, syntaxHighlighting(highlight), lintGutter(), EditorView.contentAttributes.of({ "aria-label": "Arduino sketch" })]}
       onChange={setCode}

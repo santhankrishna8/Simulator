@@ -8,6 +8,7 @@ import type { Warning } from "@/sim/engine";
 import { EXAMPLES, type Example } from "@/sim/examples";
 import { WIRE_COLORS, ldrOhms, type Part } from "@/sim/model";
 import { selectedParts, useStore } from "@/store";
+import { ThemePicker } from "./Theme";
 
 const OHM_CHIPS = [100, 220, 470, 1000, 10000, 100000];
 const FARAD_CHIPS = [1e-6, 1e-5, 1e-4, 1e-3];
@@ -387,6 +388,7 @@ function Overview() {
           <p>Shift-drag to select several parts. Copy, paste and duplicate with <kbd>Ctrl</kbd> <kbd>C</kbd>, <kbd>V</kbd> and <kbd>D</kbd>.</p>
           <p>By keyboard: focus the bench, move with the arrow keys, jump between pins with <kbd>N</kbd> and <kbd>P</kbd>, and press <kbd>Enter</kbd> to start or finish a wire.</p>
         </section>
+        <ThemePicker />
       </div>
     </>
   );

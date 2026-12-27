@@ -24,7 +24,7 @@ export default function BenchDiagram({ doc }: { doc: Doc }) {
         const d = wirePath(a, c);
         return (
           <g key={wire.id}>
-            <path d={d} stroke="rgba(0,0,0,0.3)" strokeWidth={4.4} fill="none" strokeLinecap="round" />
+            <path d={d} stroke="var(--wire-edge)" strokeWidth={4.4} fill="none" strokeLinecap="round" />
             <path d={d} stroke={wire.color} strokeWidth={3.4} fill="none" strokeLinecap="round" />
           </g>
         );
