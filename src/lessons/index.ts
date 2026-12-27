@@ -1,10 +1,12 @@
+import { CHALLENGE_LESSONS } from "@/challenges";
 import { arduinoLessons } from "./content/arduino";
 import { circuitLessons } from "./content/circuits";
 import type { Lesson, LessonState } from "./types";
 
 export const LESSONS: Lesson[] = [...circuitLessons, ...arduinoLessons];
 
-export const lessonById = (id: string): Lesson | undefined => LESSONS.find((l) => l.id === id);
+/** A lesson, or a challenge in the form of one. */
+export const lessonById = (id: string): Lesson | undefined => LESSONS.find((l) => l.id === id) ?? CHALLENGE_LESSONS.find((l) => l.id === id);
 
 /** The bench before the lesson, then after each step done correctly. */
 export function solutionChain(lesson: Lesson): LessonState[] {

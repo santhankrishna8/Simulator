@@ -3,7 +3,8 @@
 import dynamic from "next/dynamic";
 import { useEffect, useRef, useState } from "react";
 import { reach, useOffline } from "@/offline/net";
-import { isBundled, useStore } from "@/store";
+import { isBundled } from "@/sim/bundled";
+import { useStore } from "@/store";
 
 const Plotter = dynamic(() => import("./Plotter"), { ssr: false });
 const Editor = dynamic(() => import("./Editor"), {

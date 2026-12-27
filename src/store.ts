@@ -6,7 +6,10 @@ import { CATALOG, HOLES, type PartType } from "./sim/catalog";
 import { sim } from "./sim/client";
 import type { Snapshot } from "./sim/engine";
 import { EXAMPLES, type Example } from "./sim/examples";
-import { SKETCHES } from "./sim/sketches.mjs";
+import { bundledHex } from "./sim/bundled";
+import { challengeById } from "./challenges";
+import { TRACE_FRAMES } from "./challenges/goals";
+import { frameOf } from "./lessons/frame";
 import { evaluateStep, type StepResult } from "./lessons/evaluate";
 import { lessonById, solutionChain } from "./lessons";
 import { copyParts, moveParts, pasteClip, removeParts, type Clip } from "./edit";
@@ -116,6 +119,7 @@ interface State {
   stepComplete: boolean;
   hintOpen: boolean;
   libraryOpen: boolean;
+  libraryTab: "lessons" | "challenges";
   /** Recent frames, for goals about what happened (kept only during a lesson). */
   trace: Frame[];
 
@@ -140,7 +144,7 @@ interface State {
   offerProject(incoming: { project: Project; source: "link" | "file"; dropped: string[] } | null): void;
   acceptIncoming(): void;
 
-  openLibrary(open: boolean): void;
+  openLibrary(open: boolean, tab?: State["libraryTab"]): void;
   startLesson(id: string, step?: number): void;
   exitLesson(): void;
   lessonGo(step: number): void;
@@ -237,22 +241,6 @@ function resolveEnd(doc: Doc, ref: PinRef): PinRef | null {
       Math.hypot(board.x + a.x - pos[0], board.y + a.y - pos[1]) - Math.hypot(board.x + b.x - pos[0], board.y + b.y - pos[1]),
   );
   return { part: board.id, pin: options[0].id };
-}
-
-/** The id of the bundled sketch this code is, letter for letter, or null. */
-function bundledIdFor(code: string): string | null {
-  return Object.keys(SKETCHES).find((k) => SKETCHES[k as keyof typeof SKETCHES] === code) ?? null;
-}
-
-/** Whether a sketch runs without the compiler. */
-export const isBundled = (code: string) => bundledIdFor(code) !== null;
-
-/** The bundled program for a sketch, if the code is exactly one of the bundled sketches. */
-async function bundledHex(code: string): Promise<string | null> {
-  const id = bundledIdFor(code);
-  if (!id) return null;
-  const { PREBUILT } = await import("./sim/prebuilt.generated");
-  return PREBUILT[id] ?? null;
 }
 
 export const useStore = create<State>((set, get) => {
@@ -378,6 +366,7 @@ export const useStore = create<State>((set, get) => {
   stepComplete: false,
   hintOpen: false,
   libraryOpen: false,
+  libraryTab: "lessons",
   trace: [],
 
   set: (partial) => set(partial),
@@ -529,13 +518,13 @@ export const useStore = create<State>((set, get) => {
     }
   },
 
-  openLibrary: (libraryOpen) => set({ libraryOpen }),
+  openLibrary: (libraryOpen, tab) => set({ libraryOpen, ...(tab ? { libraryTab: tab } : {}) }),
 
   startLesson: (id, step = 0) => {
     const lesson = lessonById(id);
     if (!lesson) return;
     const at = Math.max(0, Math.min(lesson.steps.length, step));
-    const name = `Lesson: ${lesson.title}`;
+    const name = `${challengeById(id) ? "Challenge" : "Lesson"}: ${lesson.title}`;
     const here = get().project.lesson?.id === id;
     const before = shelf.list().find((p) => p.lesson?.id === id);
     if (at > 0 && !here && before) get().openProject(before.id);
@@ -733,14 +722,8 @@ export const useStore = create<State>((set, get) => {
     }
     let trace = st.trace;
     if (st.lesson) {
-      const frame: Frame = {
-        t: snapshot.time,
-        pressed: st.pressed.size > 0,
-        parts: Object.fromEntries(
-          Object.entries(snapshot.parts).map(([id, p]) => [id, { i: p.i, v: p.v, glow: p.glow, on: p.on, deg: p.deg, l: p.uno?.l, burned: p.burned }]),
-        ),
-      };
-      trace = [...st.trace.slice(-359), frame];
+      const keep = challengeById(st.lesson.id) ? TRACE_FRAMES : 360;
+      trace = [...st.trace.slice(1 - keep), frameOf(snapshot, st.doc, st.pressed.size > 0, st.serial + serial)];
     }
     set({
       snapshot, flow, speed, trace,
