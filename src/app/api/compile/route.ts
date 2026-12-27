@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { env } from "@/env";
-import { makeLimiter } from "../limit";
+import { makeLimiter, readJson } from "../limit";
 
 export const maxDuration = 30;
 
@@ -46,7 +46,7 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  const parsed = body.safeParse(await request.json().catch(() => null));
+  const parsed = body.safeParse(await readJson(request));
   if (!parsed.success) return json({ ok: false, kind: "bad-request", message: "Send a sketch of up to 60,000 characters." }, 400);
 
   let cfg;

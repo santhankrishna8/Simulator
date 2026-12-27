@@ -43,6 +43,26 @@ afterEach(async () => {
 });
 
 describe("tutor route", () => {
+  it("ends quietly when the visitor leaves in the middle of an answer", async () => {
+    upstream = await fakeOpenAI((_req, res) => {
+      res.writeHead(200, { "content-type": "text/event-stream" });
+      res.write(sse("Hello"));
+      setTimeout(() => res.end(), 100);
+    });
+    const { POST } = await load({ OPENAI_API_KEY: KEY, OPENAI_BASE_URL: upstream.url });
+    const loose = vi.fn();
+    process.on("unhandledRejection", loose);
+    const gone = new AbortController();
+    const res = await POST(new Request("http://localhost/api/tutor", { method: "POST", body: JSON.stringify({ question: "Hi" }), signal: gone.signal }));
+    const reader = res.body!.getReader();
+    await reader.read();
+    gone.abort();
+    await reader.cancel();
+    await new Promise((r) => setTimeout(r, 50));
+    process.off("unhandledRejection", loose);
+    expect(loose).not.toHaveBeenCalled();
+  });
+
   it("reports whether the tutor is switched on", async () => {
     expect(await (await (await load({})).GET()).json()).toEqual({ configured: false });
     expect(await (await (await load({ OPENAI_API_KEY: KEY })).GET()).json()).toEqual({ configured: true });
