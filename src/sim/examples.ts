@@ -417,6 +417,15 @@ function deviceExamples(): Example[] {
       w(pin("joy", "vrx"), U("a0"), BLUE), w(pin("joy", "vry"), U("a1"), GREEN2), w(pin("joy", "sw"), U("d2"), YELLOW),
     ],
   );
+  const encoder = make(
+    "encoder", "Rotary encoder",
+    "Turn the knob and an interrupt counts its clicks, up or down. Push it to go back to zero.",
+    [uno(-30, 2), p("knob", "rotary", 8, 10)],
+    [
+      w(pin("knob", "clk"), U("d2"), YELLOW), w(pin("knob", "dt"), U("d3"), GREEN2), w(pin("knob", "sw"), U("d4"), BLUE),
+      w(pin("knob", "vcc"), U("5v"), RED), w(pin("knob", "gnd"), U("gnd2"), BLACK),
+    ],
+  );
 
-  return [rgb, sevenseg, servo, servoKnob, ultrasonic, lcdhello, pwmscope, plotter, i2cscan, oledhello, weather, rainbow, codelock, shiftcount, clock, joystick];
+  return [rgb, sevenseg, servo, servoKnob, ultrasonic, lcdhello, pwmscope, plotter, i2cscan, oledhello, weather, rainbow, codelock, shiftcount, clock, joystick, encoder];
 }

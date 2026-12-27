@@ -190,6 +190,7 @@ const DRIVEN: Partial<Record<PartType, string[]>> = {
   hcsr04: ["echo"],
   dht11: ["data"],
   shiftreg: ["qa", "qb", "qc", "qd", "qe", "qf", "qg", "qh", "qhs"],
+  rotary: ["clk", "dt"],
 };
 
 /** Saturation current for a diode that drops `vf` volts at `i0` amps. */
@@ -390,7 +391,8 @@ export function compile(doc: Doc, rt: Runtime): Compiled {
       case "neopixel":
       case "shiftreg":
       case "rtc":
-      case "joystick": {
+      case "joystick":
+      case "rotary": {
         const sup = DEVICE_SUPPLY[p.type];
         const vcc = N(id, sup.vcc), gnd = N(id, sup.gnd);
         const handle: DeviceHandle = { drivers: new Map(), vcc, gnd };
@@ -415,7 +417,13 @@ export function compile(doc: Doc, rt: Runtime): Compiled {
             elems.push({ k: "R", a: vcc, b: N(id, pin), r: Math.max(1, 10_000 * (1 - t)), part: id, tag: "track" });
             elems.push({ k: "R", a: N(id, pin), b: gnd, r: Math.max(1, 10_000 * t), part: id, tag: "track" });
           }
-          if (rt.pressed.has(id)) elems.push({ k: "R", a: N(id, "sw"), b: gnd, r: 0.05, part: id, tag: "link" });
+        }
+        if (p.type === "rotary") {
+          // The module's own pull-up resistors; its contacts join CLK and DT to ground.
+          for (const pin of ["clk", "dt"]) elems.push({ k: "R", a: vcc, b: N(id, pin), r: 10_000, part: id, tag: "track" });
+        }
+        if ((p.type === "joystick" || p.type === "rotary") && rt.pressed.has(id)) {
+          elems.push({ k: "R", a: N(id, "sw"), b: gnd, r: 0.05, part: id, tag: "link" });
         }
         devices.set(id, handle);
         break;

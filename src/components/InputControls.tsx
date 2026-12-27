@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 import type { Part } from "@/sim/model";
 import { useStore } from "@/store";
+import { turnKnob } from "./inputKeys";
 
 /** Presses a part for as long as the button is held, by pointer or keyboard. */
 function HoldButton({ id, children }: { id: string; children: ReactNode }) {
@@ -48,6 +49,19 @@ export default function InputControls({ part }: { part: Part }) {
           </button>
         </div>
         <p className="muted">Or drag it on the bench. With the bench focused, <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> tilt it and <kbd>Space</kbd> pushes it.</p>
+      </div>
+    );
+  }
+  if (part.type === "rotary") {
+    return (
+      <div className="field">
+        <span className="label">Work the knob</span>
+        <div className="chips">
+          <button type="button" className="btn" onClick={() => turnKnob(part.id, -1)}>↺ Turn left</button>
+          <button type="button" className="btn" onClick={() => turnKnob(part.id, 1)}>↻ Turn right</button>
+          <HoldButton id={part.id}>Push the knob</HoldButton>
+        </div>
+        <p className="muted">Or drag round it on the bench. With the bench focused, <kbd>A</kbd> and <kbd>D</kbd> turn it and <kbd>Space</kbd> pushes it.</p>
       </div>
     );
   }

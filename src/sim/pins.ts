@@ -15,6 +15,7 @@ export const DEVICE_SUPPLY: Record<string, { vcc: string; gnd: string }> = {
   shiftreg: { vcc: "vcc", gnd: "gnd" },
   rtc: { vcc: "vcc", gnd: "gnd" },
   joystick: { vcc: "vcc", gnd: "gnd" },
+  rotary: { vcc: "vcc", gnd: "gnd" },
 };
 
 /** Whether a part is one of the exact-timing devices. A keypad is, though it needs no supply. */

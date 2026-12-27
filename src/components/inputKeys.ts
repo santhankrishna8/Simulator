@@ -13,7 +13,7 @@ function tilt(id: string) {
   setProp(id, "y", on("s") - on("w"), false);
 }
 
-/** Work a selected part from the keyboard: Space pushes it, and W A S D tilt a joystick. Returns whether the key did anything. */
+/** Work a selected part from the keyboard: Space pushes it, and A and D turn a knob, and W A S D tilt a joystick. Returns whether the key did anything. */
 export function inputKey(part: Part, key: string, down: boolean): boolean {
   const k = key.toLowerCase();
   const { setPressed } = useStore.getState();
@@ -27,7 +27,21 @@ export function inputKey(part: Part, key: string, down: boolean): boolean {
     } else return false;
     return true;
   }
+  if (part.type === "rotary") {
+    if (k === " ") setPressed(part.id, down);
+    else if (k === "a" || k === "d") {
+      if (down) turnKnob(part.id, k === "d" ? 1 : -1);
+    } else return false;
+    return true;
+  }
   return false;
+}
+
+/** Turn a rotary encoder by whole clicks; positive is clockwise. */
+export function turnKnob(id: string, clicks: number) {
+  const { doc, setProp } = useStore.getState();
+  const part = doc.parts.find((p) => p.id === id);
+  if (part && clicks) setProp(id, "turns", Number(part.props.turns ?? 0) + clicks, false);
 }
 
 /** A key came up: any stick it was holding springs back, even if another part is selected by now. */

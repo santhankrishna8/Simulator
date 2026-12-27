@@ -11,6 +11,17 @@ const setting = (props: Record<string, number | string>, key: string, fallback: 
   return Math.min(hi, Math.max(lo, Number.isFinite(n) ? n : fallback));
 };
 
+/** With neither a resistor of its own nor the Uno's, an open switch leaves the pin floating. */
+function floatingSwitch(name: string, pushed: boolean, look: Look): Problem | null {
+  if (pushed || look.mode("sw") !== "input" || look.v("sw") > 1) return null;
+  return {
+    level: "info",
+    title: `The ${name}'s switch needs a pull-up`,
+    why: `When the ${name} is not pushed, nothing sets the voltage on SW. The pin floats and digitalRead() can give anything.`,
+    fix: "Use INPUT_PULLUP instead of INPUT in pinMode() for the pin that SW goes to.",
+  };
+}
+
 /* ---------- KY-023 joystick ---------- */
 
 /** Its potentiometers and switch are ordinary circuit parts (see model.ts); this reports on them. */
@@ -26,14 +37,7 @@ export class Joystick extends Device {
   }
 
   problem(look: Look): Problem | null {
-    // With neither its own resistor nor the Uno's, the released switch leaves the pin floating.
-    if (this.pushed || look.mode("sw") !== "input" || look.v("sw") > 1) return null;
-    return {
-      level: "info",
-      title: "The joystick's switch needs a pull-up",
-      why: "When the stick is not pushed, nothing sets the voltage on SW. The pin floats and digitalRead() can give anything.",
-      fix: "Use INPUT_PULLUP instead of INPUT in pinMode() for the pin that SW goes to.",
-    };
+    return floatingSwitch("joystick", this.pushed, look);
   }
 
   load() {
@@ -49,6 +53,64 @@ export class Joystick extends Device {
         Stick: way || "In the middle",
         VRx: reading(this.volts.x),
         VRy: reading(this.volts.y),
+        "Push switch": this.pushed ? "Pushed: SW joined to GND" : "Open",
+      },
+    };
+  }
+}
+
+/* ---------- KY-040 rotary encoder ---------- */
+
+/** How long each quarter of a click lasts: a quick turn by hand, yet slow enough for a sketch that polls. */
+const QUARTER_S = 0.006;
+/** Whether [CLK, DT] are closed through one clockwise click. It rests with both open. */
+const CLICK: [boolean, boolean][] = [[true, false], [true, true], [false, true], [false, false]];
+
+export class Rotary extends Device {
+  readonly inputs = [] as const;
+  /** Clicks played out so far, and where the user has turned the knob to. */
+  private at: number | null = null;
+  private quarter = 0;
+  private wait = 0;
+  private way = 1;
+  private start = 0;
+  private closed: [boolean, boolean] = [false, false];
+
+  step(env: DeviceEnv) {
+    this.powered = env.vcc >= 2.5;
+    const target = Math.round(Number(this.props.turns ?? 0)) || 0;
+    if (this.at === null) this.at = this.start = target;
+    this.wait -= env.dt;
+    if (this.wait > 0 || (this.quarter === 0 && target === this.at)) return;
+    if (this.quarter === 0) this.way = target > this.at ? 1 : -1;
+    const [first, second] = CLICK[this.quarter];
+    this.closed = this.way > 0 ? [first, second] : [second, first];
+    this.wait = QUARTER_S;
+    this.quarter = (this.quarter + 1) % 4;
+    if (this.quarter === 0) this.at += this.way;
+  }
+
+  /** The contacts only ever pull down; the resistors in model.ts pull up. */
+  driver(pin: string) {
+    return { v: 0, r: this.closed[pin === "clk" ? 0 : 1] ? 1 : OPEN };
+  }
+
+  problem(look: Look): Problem | null {
+    return floatingSwitch("knob", this.pushed, look);
+  }
+
+  load() {
+    return OPEN;
+  }
+
+  live(): DeviceLive {
+    const n = (this.at ?? 0) - this.start;
+    const contact = (i: 0 | 1) => (this.closed[i] ? "Joined to GND" : "Open");
+    return {
+      extra: {
+        Turned: n ? `${Math.abs(n)} click${Math.abs(n) === 1 ? "" : "s"} ${n > 0 ? "right" : "left"}` : "Not at all",
+        "CLK contact": contact(0),
+        "DT contact": contact(1),
         "Push switch": this.pushed ? "Pushed: SW joined to GND" : "Open",
       },
     };

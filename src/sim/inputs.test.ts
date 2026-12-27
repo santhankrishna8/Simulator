@@ -1,4 +1,6 @@
-import { expect, it, describe } from "vitest";
+import { existsSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { compile, ROOT } from "../../compile-service/compile.mjs";
 import { Engine, type Snapshot } from "./engine";
 import { EXAMPLES } from "./examples";
 import { collides, type Doc } from "./model";
@@ -34,7 +36,7 @@ const unwire = (d: Doc, part: string, pin: string) => { d.wires = d.wires.filter
 const titles = (s: Snapshot) => s.warnings.map((w) => w.title);
 
 it("the examples have clean wiring and no warnings", () => {
-  for (const id of ["joystick"]) {
+  for (const id of ["joystick", "encoder"]) {
     const t = boot(id);
     for (const p of t.doc.parts) expect(collides(t.doc, p), `${id}/${p.id}`).toBe(false);
     expect(titles(t.run(0.3)), id).toEqual([]);
@@ -82,5 +84,97 @@ describe("joystick", () => {
     expect(titles(t.run(0.1))).toContain("The joystick's switch needs a pull-up");
     t.press("joy");
     expect(titles(t.run(0.1))).toEqual([]);
+  });
+});
+
+describe("rotary encoder", () => {
+  const turn = (t: ReturnType<typeof boot>, to: number) => {
+    t.prop("knob", "turns", to);
+    t.run(0.3);
+  };
+  it("is counted by an interrupt in both directions, and its push goes back to zero", () => {
+    const t = boot("encoder");
+    t.run(0.05);
+    expect(t.line).toBe("Clicks: 0");
+    turn(t, 5);
+    expect(t.serial).toContain("Clicks: 1\r\nClicks: 2\r\nClicks: 3\r\nClicks: 4\r\nClicks: 5\r\n");
+    turn(t, -3);
+    expect(t.line).toBe("Clicks: -3");
+    t.press("knob");
+    t.run(0.1);
+    expect(t.line).toBe("Clicks: 0");
+  });
+  it("starts from wherever the knob was left, and never loses clicks from a fast spin", () => {
+    const t = boot("encoder", (d) => { d.parts.find((p) => p.id === "knob")!.props.turns = 40; });
+    t.run(0.05);
+    expect(t.line).toBe("Clicks: 0");
+    t.prop("knob", "turns", 100);
+    t.run(1.6);
+    expect(t.line).toBe("Clicks: 60");
+  });
+  it("counts backwards with CLK and DT swapped", () => {
+    const t = boot("encoder", (d) => {
+      for (const w of d.wires) if (w.a.pin === "clk" || w.a.pin === "dt") w.a.pin = w.a.pin === "clk" ? "dt" : "clk";
+    });
+    t.run(0.05);
+    turn(t, 4);
+    expect(t.line).toBe("Clicks: -4");
+  });
+  it("counts nothing without GND, and says why", () => {
+    const t = boot("encoder", (d) => unwire(d, "knob", "gnd"));
+    t.run(0.05);
+    t.prop("knob", "turns", 4);
+    const s = t.run(0.3);
+    expect(t.line).toBe("Clicks: 0");
+    expect(titles(s)).toContain("Rotary encoder has no power");
+  });
+
+  describe.skipIf(!existsSync(`${ROOT}/build/core.a`))("with other kinds of sketch", () => {
+    const build = async (sketch: string) => {
+      const r = await compile(sketch);
+      if (!r.ok) throw new Error(JSON.stringify(r.diagnostics));
+      return r.hex;
+    };
+    it("polling for a change on CLK counts every click once", async () => {
+      const hex = await build(`int counter = 0, last;
+void setup() { Serial.begin(9600); pinMode(2, INPUT); pinMode(3, INPUT); last = digitalRead(2); }
+void loop() {
+  int clk = digitalRead(2);
+  if (clk != last && clk == LOW) {
+    if (digitalRead(3) != clk) counter++; else counter--;
+    Serial.print("Position: "); Serial.println(counter);
+  }
+  last = clk;
+  delay(1);
+}`);
+      const t = boot("encoder", undefined, hex);
+      t.run(0.05);
+      turn(t, 7);
+      expect(t.line).toBe("Position: 7");
+      turn(t, 2);
+      expect(t.line).toBe("Position: 2");
+    });
+    it("a full quadrature decoder on both pins sees four clean steps a click", async () => {
+      const hex = await build(`const int8_t STEP[16] = { 0, -1, 1, 2, 1, 0, 2, -1, -1, 2, 0, 1, 2, 1, -1, 0 };
+volatile int steps = 0, bad = 0;
+volatile byte state = 3;
+void change() {
+  state = ((state << 2) | (digitalRead(2) << 1) | digitalRead(3)) & 15;
+  if (STEP[state] == 2) bad++; else steps += STEP[state];
+}
+void setup() {
+  Serial.begin(9600);
+  attachInterrupt(0, change, CHANGE);
+  attachInterrupt(1, change, CHANGE);
+}
+void loop() { Serial.print(steps); Serial.print(" bad "); Serial.println(bad); delay(20); }`);
+      const t = boot("encoder", undefined, hex);
+      t.run(0.05);
+      turn(t, 6);
+      const [, right] = /^(-?\d+) bad 0$/.exec(t.line)!;
+      expect(Math.abs(Number(right))).toBe(24);
+      turn(t, -1);
+      expect(t.line).toBe(`${-Number(right) / 6} bad 0`);
+    });
   });
 });

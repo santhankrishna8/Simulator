@@ -643,4 +643,39 @@ void loop() {
   delay(200);
 }
 `,
+
+  encoder: `// Rotary encoder: count the clicks of a knob that has no end.
+// An interrupt runs onClick() the moment CLK goes LOW, whatever loop() is doing.
+
+const int CLK = 2;     // pins 2 and 3 can call interrupts
+const int DT = 3;
+const int SW = 4;
+
+volatile int clicks = 0;     // volatile: an interrupt changes it
+int shown = -1;
+
+void onClick() {
+  if (digitalRead(DT) == HIGH) clicks++;   // CLK went first: clockwise
+  else clicks--;                           // DT went first: anticlockwise
+}
+
+void setup() {
+  Serial.begin(9600);
+  pinMode(CLK, INPUT);          // the module has resistors for these two
+  pinMode(DT, INPUT);
+  pinMode(SW, INPUT_PULLUP);    // but not for its push switch
+  attachInterrupt(digitalPinToInterrupt(CLK), onClick, FALLING);
+}
+
+void loop() {
+  if (digitalRead(SW) == LOW) clicks = 0;
+
+  int now = clicks;
+  if (now != shown) {
+    Serial.print("Clicks: ");
+    Serial.println(now);
+    shown = now;
+  }
+}
+`,
 };

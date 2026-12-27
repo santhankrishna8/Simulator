@@ -7,7 +7,8 @@ const SLOP_PX = 4;
 /**
  * For a control that can be both pushed and moved, such as a joystick. A tap, or holding still,
  * pushes it; moving first only moves it. Put the handlers on a group that does not itself move:
- * `drag` gets the pointer's place in that group's own units, whatever the zoom or rotation.
+ * `drag` gets the pointer's place in that group's own units, whatever the zoom or rotation,
+ * starting with where it was pressed (`first`).
  */
 export function usePushOrDrag(id: string, drag: (x: number, y: number, first: boolean) => void, end?: () => void) {
   const set = useStore((s) => s.setPressed);
@@ -46,8 +47,13 @@ export function usePushOrDrag(id: string, drag: (x: number, y: number, first: bo
       g.moved = true;
       const toLocal = e.currentTarget.getScreenCTM()?.inverse();
       if (!toLocal) return;
-      const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(toLocal);
-      drag(p.x, p.y, first);
+      const at = (x: number, y: number) => new DOMPoint(x, y).matrixTransform(toLocal);
+      if (first) {
+        const from = at(g.x, g.y);
+        drag(from.x, from.y, true);
+      }
+      const p = at(e.clientX, e.clientY);
+      drag(p.x, p.y, false);
     },
     onPointerUp: (e: PointerEvent) => grip.current?.pointer === e.pointerId && finish(true),
     onPointerCancel: (e: PointerEvent) => grip.current?.pointer === e.pointerId && finish(false),

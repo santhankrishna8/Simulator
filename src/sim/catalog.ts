@@ -36,7 +36,8 @@ export type PartType =
   | "buzzer"
   | "motor"
   | "meter"
-  | "joystick";
+  | "joystick"
+  | "rotary";
 
 export interface PinDef {
   id: string;
@@ -876,6 +877,27 @@ const defs: PartDef[] = [
       what: "The thumb stick of a game controller. Under it are two potentiometers, one for each direction, so tilting the stick changes two voltages. Pushing the stick straight down closes a switch. Springs bring it back to the middle when you let go.",
       wiring: "GND to GND, +5V to 5V, VRx to A0, VRy to A1 and SW to a digital pin such as 2. analogRead() gives about 512 in the middle, 0 at the left or top and 1023 at the right or bottom. The switch only joins SW to GND, so use pinMode(2, INPUT_PULLUP): it reads LOW while pushed.",
       limits: "On the bench, let go and the stick springs back; a slider holds it where you put it. A real stick rests a little off 512 and jitters by a few counts, so sketches should ignore small movements near the middle. This one is exact.",
+    },
+  },
+  {
+    type: "rotary",
+    name: "Rotary encoder",
+    category: "Input",
+    blurb: "KY-040, a knob that turns for ever",
+    pins: [
+      { id: "clk", x: 0, y: 0, label: "CLK" },
+      { id: "dt", x: 0, y: 1, label: "DT" },
+      { id: "sw", x: 0, y: 2, label: "SW (push switch)" },
+      { id: "vcc", x: 0, y: 3, label: "+ (3.3 to 5 V)" },
+      { id: "gnd", x: 0, y: 4, label: "GND" },
+    ],
+    box: { x: -0.6, y: -2.4, w: 12, h: 8.8 },
+    defaults: { turns: 0 },
+    props: [],
+    learn: {
+      what: "A knob with no end stops. It clicks 20 times in a full turn, and each click sends one pulse on CLK and one on DT. The pulse that comes first tells the direction: CLK first is clockwise, DT first is anticlockwise. The sketch counts the pulses. Pushing the knob closes a switch.",
+      wiring: "+ to 5V and GND to GND. CLK goes to pin 2 or 3, so that a change can call an interrupt, and DT to any other digital pin. When CLK goes LOW, read DT: HIGH means clockwise. SW only joins to GND, so give it pinMode(pin, INPUT_PULLUP). CLK and DT have resistors on the module.",
+      limits: "It says how far it turned, not where it is, so every sketch starts from its own zero. A sketch that polls must look every few milliseconds: a long delay() misses clicks. Here a quick turn plays out at up to 40 clicks a second. Real contacts also bounce for a millisecond or two, which can count extra clicks; these do not.",
     },
   },
 ];
