@@ -11,7 +11,8 @@ RUN ./setup.sh /opt/arduino \
  && apt-get purge -y git && apt-get autoremove -y && rm -rf /var/lib/apt/lists/*
 
 ENV ARDUINO_ROOT=/opt/arduino PORT=8080
-# The image's unprivileged user; compiles run in /tmp, everything else is read-only to it.
-USER ubuntu
+# The server starts as root only so it can run every compiler process as "nobody" (COMPILER_UID),
+# a different user from the one holding COMPILE_TOKEN. On a host that forbids root, set
+# "USER ubuntu" here: everything still works, with that one layer of separation missing.
 EXPOSE 8080
 CMD ["node", "server.mjs"]

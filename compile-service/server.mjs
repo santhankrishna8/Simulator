@@ -8,7 +8,9 @@ import { compile } from "./compile.mjs";
 
 const PORT = Number(process.env.PORT ?? 8080);
 const TOKEN = process.env.COMPILE_TOKEN ?? "";
-const MAX_BODY = 100_000;
+delete process.env.COMPILE_TOKEN;
+// 60,000 characters, with room for escapes and non-English text.
+const MAX_BODY = 400_000;
 const MAX_PARALLEL = 2;
 const MAX_WAITING = 8;
 
@@ -43,11 +45,14 @@ createServer(async (req, res) => {
   if (req.method !== "POST" || req.url !== "/compile") return send(res, 404, { error: "not found" });
   if (!authorised(req)) return send(res, 401, { error: "unauthorised" });
 
-  let body = "";
+  const chunks = [];
+  let size = 0;
   for await (const chunk of req) {
-    body += chunk;
-    if (body.length > MAX_BODY) return send(res, 413, { error: "sketch too large" });
+    size += chunk.length;
+    if (size > MAX_BODY) return send(res, 413, { error: "sketch too large" });
+    chunks.push(chunk);
   }
+  const body = Buffer.concat(chunks).toString("utf8");
   let sketch;
   try {
     sketch = JSON.parse(body).sketch;

@@ -1,6 +1,8 @@
-import { existsSync } from "node:fs";
+import { existsSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { ROOT, checkSource, compile, findPrototypes, parseDiagnostics, prepare } from "./compile.mjs";
+import { ROOT, checkSource, compile, findPrototypes, parseDiagnostics, prepare, rulePaths } from "./compile.mjs";
 
 describe("sketch preparation", () => {
   it("declares functions that are used before they are defined", () => {
@@ -30,7 +32,7 @@ describe("source checks", () => {
   });
 
   it("rejects ways of reading host files", () => {
-    for (const bad of ['#include "/etc/passwd"', "#include </etc/passwd>", "#include <../../etc/passwd>", '#include "local.h"', 'asm(".incbin \\"/etc/passwd\\"");', "#include_next <x.h>"]) {
+    for (const bad of ['#include "/etc/passwd"', "#include </etc/passwd>", "#include <../../etc/passwd>", 'asm(".incbin \\"/etc/passwd\\"");', "#include_next <x.h>"]) {
       expect(checkSource(`${bad}\nvoid setup(){}`), bad).not.toBeNull();
     }
   });
@@ -83,5 +85,64 @@ describe.skipIf(!existsSync(`${ROOT}/build/core.a`))("avr-gcc", () => {
   it("links the Servo library", async () => {
     const r = await compile("#include <Servo.h>\nServo s;\nvoid setup(){ s.attach(9); }\nvoid loop(){ s.write(90); }\n");
     expect(r.ok).toBe(true);
+  });
+
+  it("accepts library includes written with quotes", async () => {
+    const r = await compile('#include "Servo.h"\nServo s;\nvoid setup(){ s.attach(9); }\nvoid loop(){}\n');
+    expect(r.ok).toBe(true);
+  });
+
+  it("links the sensor, light strip, keypad and clock libraries", async () => {
+    const sketches = [
+      "#include <DHT.h>\nDHT dht(2, DHT11);\nvoid setup(){ dht.begin(); }\nvoid loop(){ dht.readTemperature(); }\n",
+      "#include <Adafruit_NeoPixel.h>\nAdafruit_NeoPixel s(8, 6);\nvoid setup(){ s.begin(); s.show(); }\nvoid loop(){}\n",
+      "#include <Keypad.h>\nchar k[1][1]={{'1'}}; byte r[1]={2}, c[1]={3};\nKeypad kp(makeKeymap(k), r, c, 1, 1);\nvoid setup(){}\nvoid loop(){ kp.getKey(); }\n",
+      "#include <RTClib.h>\nRTC_DS3231 rtc;\nvoid setup(){ rtc.begin(); rtc.now(); }\nvoid loop(){}\n",
+    ];
+    for (const s of await Promise.all(sketches.map((x) => compile(x)))) expect(s.ok, JSON.stringify(s)).toBe(true);
+  }, 60_000);
+
+  it("explains a header that does not exist", async () => {
+    const r = await compile('#include "local.h"\nvoid setup(){}\nvoid loop(){}\n');
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.diagnostics[0]).toMatchObject({ line: 1, message: expect.stringMatching(/not available here/) });
+  });
+
+  describe("never reads files from the machine it runs on", () => {
+    const secret = path.join(mkdtempSync(path.join(tmpdir(), "canary-")), "secret.txt");
+    writeFileSync(secret, "CANARY_TOKEN=supersecret\n#CANARY_TOKEN supersecret\n");
+    const rest = "\nvoid setup(){}\nvoid loop(){}\n";
+    const asm = (text: string) => `__attribute__((used)) void f(){ asm(${text}); }\nvoid setup(){ f(); }\nvoid loop(){}\n`;
+    const attempts: Record<string, string> = {
+      "a plain include": `#include "${secret}"${rest}`,
+      "a digraph": `%:include "${secret}"${rest}`,
+      "a comment before the #": `/**/#include "${secret}"${rest}`,
+      "a split line": `#\\\ninclude "${secret}"${rest}`,
+      "a macro for the name": `#define X "${secret}"\n#/**/include X${rest}`,
+      "a relative path": `/**/#include "${path.relative(path.join(tmpdir(), "x"), secret)}"${rest}`,
+      "a file inside /proc": `/**/#include "/proc/self/environ"${rest}`,
+      "a split .incbin": asm(`".inc" "bin \\"${secret}\\""`),
+      "a split .include": asm(`".inc" "lude \\"${secret}\\""`),
+      "an upper-case .INCBIN": asm(`".INC" "BIN \\"${secret}\\""`),
+      "an assembler macro": asm(`".mac" "ro m a b\\n.\\\\a\\\\b \\"${secret}\\"\\n.endm\\nm inc bin"`),
+      "a raw string": asm(`R"(.inc)" "bin \\"${secret}\\""`),
+    };
+    for (const [how, sketch] of Object.entries(attempts)) {
+      it(how, async () => {
+        const r = await compile(sketch);
+        expect(r.ok, JSON.stringify(r).slice(0, 300)).toBe(false);
+        expect(JSON.stringify(r)).not.toMatch(/supersecret|CANARY|PATH=/);
+      });
+    }
+
+    it("still allows ordinary inline assembly", async () => {
+      expect((await compile('void setup(){}\nvoid loop(){ asm volatile("nop"); }\n')).ok).toBe(true);
+    });
+  });
+});
+
+describe("make rules", () => {
+  it("lists every file, including names with spaces and dollars", () => {
+    expect(rulePaths("sketch.o: sketch.cpp /a/b.h \\\n /c/with\\ space.h /d/$$x.h\n")).toEqual(["sketch.cpp", "/a/b.h", "/c/with space.h", "/d/$x.h"]);
   });
 });

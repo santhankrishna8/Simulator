@@ -2,8 +2,8 @@
 // Pure Node, no dependencies. Used by server.mjs and by the prebuild script.
 import { spawn } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
-import { existsSync } from "node:fs";
+import { chown, mkdir, open, rm, writeFile } from "node:fs/promises";
+import { constants, existsSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -12,6 +12,13 @@ export const FLASH_MAX = 32256; // Uno flash minus the bootloader
 export const RAM_MAX = 2048;
 const MAX_SOURCE = 60_000;
 const TIMEOUT_MS = 25_000;
+const MAX_LOG = 200_000;
+/**
+ * When the service runs as root (as in its Docker image), the compiler runs as this user instead,
+ * so a sketch that finds a hole in it still cannot read the service's own secrets.
+ */
+const COMPILER_UID = Number(process.env.COMPILER_UID ?? 65534);
+const dropTo = process.getuid?.() === 0 && COMPILER_UID > 0 ? { uid: COMPILER_UID, gid: COMPILER_UID } : null;
 
 const LIBRARIES = {
   "Wire.h": "Wire",
@@ -26,6 +33,12 @@ const LIBRARIES = {
   "Adafruit_I2CDevice.h": "Adafruit_BusIO",
   "Adafruit_SPIDevice.h": "Adafruit_BusIO",
   "Adafruit_BusIO_Register.h": "Adafruit_BusIO",
+  "DHT.h": "DHT_sensor_library",
+  "DHT_U.h": "DHT_sensor_library",
+  "Adafruit_Sensor.h": "Adafruit_Sensor",
+  "Adafruit_NeoPixel.h": "Adafruit_NeoPixel",
+  "Keypad.h": "Keypad",
+  "RTClib.h": "RTClib",
 };
 
 // Libraries that use others: including one brings the rest.
@@ -33,6 +46,8 @@ const DEPENDS = {
   Adafruit_SSD1306: ["Adafruit_GFX", "Wire", "SPI"],
   Adafruit_GFX: ["Adafruit_BusIO", "Wire", "SPI"],
   Adafruit_BusIO: ["Wire", "SPI"],
+  DHT_sensor_library: ["Adafruit_Sensor"],
+  RTClib: ["Adafruit_BusIO", "Wire", "SPI"],
 };
 
 function withDependencies(libs) {
@@ -55,9 +70,15 @@ const CXXFLAGS = ["-c", "-Os", "-w", "-std=gnu++11", "-fpermissive", "-fno-excep
 
 /* ---------- source checks and preprocessing ---------- */
 
-const INCLUDE_OK = /^#\s*include\s*<([A-Za-z0-9_]+(?:\/[A-Za-z0-9_]+)*\.(?:h|hpp))>\s*(?:\/\/.*)?$/;
+const INCLUDE_OK = /^#\s*include\s*(?:<([A-Za-z0-9_]+(?:\/[A-Za-z0-9_]+)*\.(?:h|hpp))>|"([A-Za-z0-9_]+(?:\/[A-Za-z0-9_]+)*\.(?:h|hpp))")\s*(?:\/\/.*|\/\*.*\*\/\s*)?$/;
 
-/** Reject anything that could pull files from the host into the output. */
+const EMBED = "Embedding files is not allowed in the simulator.";
+
+/**
+ * Catch the obvious ways to pull in another file, with a helpful line number. This is for people,
+ * not for security: text can always be disguised. What actually holds is in compile(), which looks
+ * at the files the preprocessor really opened and at the assembly the compiler really produced.
+ */
 export function checkSource(src) {
   if (typeof src !== "string" || !src.trim()) return { line: 1, message: "The sketch is empty." };
   if (src.length > MAX_SOURCE) return { line: 1, message: `The sketch is longer than ${MAX_SOURCE} characters.` };
@@ -68,11 +89,35 @@ export function checkSource(src) {
       return { line: i + 1, message: 'Only library includes like #include <Servo.h> are supported here. Put all your code in this one file.' };
     }
     if (/incbin|\.include|include_next|#\s*import\b/.test(t)) {
-      return { line: i + 1, message: "Embedding files is not allowed in the simulator." };
+      return { line: i + 1, message: EMBED };
     }
   }
   return null;
 }
+
+/** Files the compiler may open: the Arduino core and libraries, avr-gcc's own headers, and the sketch. */
+let toolchainDirs;
+async function allowedDirs(cwd, deadline) {
+  if (!toolchainDirs) {
+    const probe = await run("avr-g++", ["-E", "-v", "-x", "c++", "/dev/null", "-o", "/dev/null"], cwd, deadline);
+    const list = /search starts here:\n([\s\S]*?)End of search list/.exec(probe.out)?.[1] ?? "";
+    const dirs = [...list.matchAll(/^ (\/.+)$/gm)].map((m) => m[1]);
+    if (!dirs.length) throw new Error("cannot find avr-gcc's header folders");
+    toolchainDirs = [ROOT, ...dirs].filter((d) => existsSync(d)).map((d) => realpathSync(d) + path.sep);
+  }
+  return toolchainDirs;
+}
+
+/** Paths in a make rule such as "sketch.o: a.h b\\ c.h \\", resolved to real files. */
+export function rulePaths(rule) {
+  return rule.slice(rule.indexOf(":") + 1).replace(/\\\r?\n/g, " ").match(/(?:\\.|[^\s\\])+/g)?.map((p) => p.replace(/\\(.)/g, "$1").replace(/\$\$/g, "$")) ?? [];
+}
+
+/**
+ * Assembler commands that read files, or that build other commands out of pieces. Searched for
+ * in the compiler's output, after every macro and split string has been put together.
+ */
+const ASM_READS = /\.\s*(?:incbin|include|macro|altmacro|irpc?)\b/i;
 
 /** Replace comments, strings and preprocessor lines with spaces, keeping every offset. */
 function blank(src) {
@@ -143,13 +188,26 @@ export function prepare(src) {
 
 /* ---------- running tools ---------- */
 
+/** Read a file a tool just wrote, refusing to follow a link to somewhere else. */
+async function readOwn(file) {
+  const f = await open(file, constants.O_RDONLY | constants.O_NOFOLLOW);
+  try {
+    return await f.readFile("utf8");
+  } finally {
+    await f.close();
+  }
+}
+
 function run(cmd, args, cwd, deadline) {
   return new Promise((resolve) => {
-    const p = spawn(cmd, args, { cwd, env: { PATH: process.env.PATH, LANG: "C", TMPDIR: cwd } });
+    const p = spawn(cmd, args, { cwd, stdio: ["ignore", "pipe", "pipe"], env: { PATH: process.env.PATH, LANG: "C", TMPDIR: cwd }, ...dropTo });
     let out = "";
+    const add = (d) => {
+      if (out.length < MAX_LOG) out += d;
+    };
     const kill = setTimeout(() => p.kill("SIGKILL"), Math.max(1000, deadline - Date.now()));
-    p.stdout.on("data", (d) => (out += d));
-    p.stderr.on("data", (d) => (out += d));
+    p.stdout.on("data", add);
+    p.stderr.on("data", add);
     p.on("error", (e) => { clearTimeout(kill); resolve({ code: -1, out: String(e) }); });
     p.on("close", (code) => { clearTimeout(kill); resolve({ code, out }); });
   });
@@ -193,22 +251,48 @@ export async function compile(source) {
 
   const t0 = Date.now();
   const deadline = t0 + TIMEOUT_MS;
-  const dir = path.join(tmpdir(), `sketch-${randomUUID()}`);
-  await mkdir(dir, { recursive: true });
+  const dir = path.join(realpathSync(tmpdir()), `sketch-${randomUUID()}`);
+  await mkdir(dir, { recursive: true, mode: 0o700 });
+  if (dropTo) await chown(dir, dropTo.uid, dropTo.gid);
   try {
-    await writeFile(path.join(dir, "sketch.cpp"), prepare(source));
-    const libs = withDependencies([...new Set([...source.matchAll(/#\s*include\s*<([^>]+)>/g)].map((m) => LIBRARIES[m[1]]).filter(Boolean))]);
+    await writeFile(path.join(dir, "sketch.cpp"), prepare(source), { mode: 0o644 });
+    const libs = withDependencies([...new Set([...source.matchAll(/#\s*include\s*[<"]([^>"\n]+)[>"]/g)].map((m) => LIBRARIES[m[1]]).filter(Boolean))]);
     // Wire pulls in nothing else, but libraries may include one another.
     const incs = libs.flatMap((l) => {
       const base = existsSync(path.join(ROOT, "libraries", l, "src")) ? path.join(ROOT, "libraries", l, "src") : path.join(ROOT, "libraries", l);
       return [`-I${base}`, ...(existsSync(path.join(base, "utility")) ? [`-I${path.join(base, "utility")}`] : [])];
     });
 
-    const cc = await run("avr-g++", [...CXXFLAGS, ...incs, "sketch.cpp", "-o", "sketch.o"], dir, deadline);
-    if (cc.code !== 0) {
-      const diagnostics = parseDiagnostics(cc.out, dir);
-      return { ok: false, diagnostics: diagnostics.length ? diagnostics : [{ file: "sketch.ino", line: 1, column: 1, severity: "error", message: cc.out.split("\n")[0] || "Compiler failed." }], log: cc.out.split(dir).join(".").slice(0, 4000) };
+    const refuse = (message) => ({ ok: false, diagnostics: [{ file: "sketch.ino", line: 1, column: 1, severity: "error", message }], log: "" });
+    const compilerFailed = (out) => {
+      const diagnostics = parseDiagnostics(out, dir);
+      return { ok: false, diagnostics: diagnostics.length ? diagnostics : [{ file: "sketch.ino", line: 1, column: 1, severity: "error", message: out.split("\n")[0] || "Compiler failed." }], log: out.split(dir).join(".").slice(0, 4000) };
+    };
+
+    // 1. Which files does the sketch really open? Nothing is reported from a run that opened others,
+    //    because an error message can quote the file it is about.
+    const flags = CXXFLAGS.filter((f) => f !== "-c");
+    const deps = await run("avr-g++", [...flags, ...incs, "-M", "-MF", "sketch.d", "sketch.cpp"], dir, deadline);
+    if (deps.code === 0) {
+      const dirs = [...(await allowedDirs(dir, deadline)), dir + path.sep];
+      const outside = rulePaths(await readOwn(path.join(dir, "sketch.d"))).some((p) => {
+        const full = path.resolve(dir, p);
+        return !existsSync(full) || !dirs.some((d) => realpathSync(full).startsWith(d));
+      });
+      if (outside) return refuse(EMBED);
+    } else {
+      // The list is missing, so trust only messages about the sketch itself or a missing header.
+      const own = parseDiagnostics(deps.out, dir).filter((d) => d.file === "sketch.ino").map((d) =>
+        /No such file or directory/.test(d.message) ? { ...d, message: `${d.message}. That library is not available here. If it is your own file, put its code in this sketch.` } : d);
+      return own.length ? { ok: false, diagnostics: own, log: "" } : refuse("The sketch's #include and # lines could not be processed.");
     }
+
+    // 2. Compile to assembly, and check it before the assembler, which can read files too, sees it.
+    const cc = await run("avr-g++", [...flags, "-S", ...incs, "sketch.cpp", "-o", "sketch.s"], dir, deadline);
+    if (cc.code !== 0) return compilerFailed(cc.out);
+    if (ASM_READS.test(await readOwn(path.join(dir, "sketch.s")))) return refuse(EMBED);
+    const as = await run("avr-gcc", ["-c", `-mmcu=${MCU}`, "sketch.s", "-o", "sketch.o"], dir, deadline);
+    if (as.code !== 0) return compilerFailed(as.out);
 
     const archives = [...libs.map((l) => path.join(ROOT, "build", `lib-${l}.a`)), path.join(ROOT, "build", "core.a")];
     // A group lets libraries that use each other resolve in any order.
@@ -229,7 +313,7 @@ export async function compile(source) {
     }
     const hx = await run("avr-objcopy", ["-O", "ihex", "-R", ".eeprom", "sketch.elf", "sketch.hex"], dir, deadline);
     if (hx.code !== 0) return { ok: false, diagnostics: [{ file: "sketch.ino", line: 1, column: 1, severity: "error", message: "Could not produce a hex file." }], log: hx.out };
-    const hex = await readFile(path.join(dir, "sketch.hex"), "utf8");
+    const hex = await readOwn(path.join(dir, "sketch.hex"));
     const result = { ok: true, hex, flash, ram, flashMax: FLASH_MAX, ramMax: RAM_MAX, ms: Date.now() - t0 };
     if (cache.size >= 100) cache.delete(cache.keys().next().value);
     cache.set(key, result);
