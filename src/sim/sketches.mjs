@@ -607,4 +607,28 @@ void loop() {
   delay(1000);
 }
 `,
+
+  stepturn: `// Stepper motor: one turn clockwise, a pause, then one turn back.
+#include <Stepper.h>
+
+const int STEPS = 2048;                 // full steps in one turn of the shaft
+
+// The library wants the pins in the order IN1, IN3, IN2, IN4.
+Stepper motor(STEPS, 8, 10, 9, 11);
+
+void setup() {
+  Serial.begin(9600);
+  motor.setSpeed(12);                   // turns a minute: this motor manages about 15
+}
+
+void loop() {
+  Serial.println("Clockwise");
+  motor.step(STEPS);                    // the sketch waits here until the turn is done
+  delay(500);
+
+  Serial.println("Anticlockwise");
+  motor.step(-STEPS);                   // a negative number turns it back
+  delay(500);
+}
+`,
 };

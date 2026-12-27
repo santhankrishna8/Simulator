@@ -20,6 +20,17 @@ export interface DeviceLive {
   /** Colour of each light on a strip, 0..255 per channel. */
   pixels?: [number, number, number][];
   extra?: Record<string, string>;
+  /** Brightness 0..1 of each indicator light. */
+  channels?: Record<string, number>;
+}
+
+/** Something a device wants the person to know. `key` tells its warnings apart. */
+export interface DeviceWarning {
+  key: string;
+  level: "danger" | "warn" | "info";
+  title: string;
+  why: string;
+  fix: string;
 }
 
 export interface DeviceCtx {
@@ -89,6 +100,10 @@ export abstract class Device {
   /** Ohms across the device's supply pins. */
   abstract load(): number;
   abstract live(): DeviceLive;
+  /** Problems to show while the device has power. */
+  warnings(): DeviceWarning[] {
+    return [];
+  }
 }
 
 /* ---------- Servo (SG90 class) ---------- */

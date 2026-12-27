@@ -6,6 +6,7 @@ import type { I2cSlave } from "./i2c";
 import { CPU_HZ, Mcu, UNO_PIN_IDS, makeEeprom, parseHex, type PinMode } from "./mcu";
 import { compile, type Compiled, type Doc, type PinRef, type Runtime, type UnoHandle } from "./model";
 import { DEVICE_SUPPLY, I2C_SCL, I2C_SDA, isDevice } from "./pins";
+import { Stepper } from "./outputs";
 import { ScopeBuf, scopeView, type ScopeStats } from "./scope";
 import { bjtCurrents, currentOf, makeState, solve } from "./solver";
 
@@ -108,6 +109,7 @@ const DEVICE_INFO: Record<string, { name: string; volts: string; make: new (ctx:
   shiftreg: { name: "Shift register", volts: "2 to 6", make: ShiftReg },
   rtc: { name: "Clock module", volts: "2.3 to 5.5", make: Rtc },
   keypad: { name: "Keypad", volts: "no", make: Keypad },
+  stepper: { name: "Stepper motor", volts: "about 5", make: Stepper },
 };
 
 const OFF = 1e9; // ohms: an unpowered or high-impedance pin
@@ -922,7 +924,8 @@ export class Engine {
         case "neopixel":
         case "shiftreg":
         case "rtc":
-        case "oled": {
+        case "oled":
+        case "stepper": {
           const dev = this.devices.get(id);
           const sup = DEVICE_SUPPLY[part.type];
           const supply = nv(id, sup.vcc) - nv(id, sup.gnd);
@@ -965,6 +968,8 @@ export class Engine {
                 fix: "In setup(), call lcd.begin(16, 2) with the pins used in LiquidCrystal lcd(rs, e, d4, d5, d6, d7).",
               });
             }
+          } else if (dev) {
+            for (const { key, ...w } of dev.warnings()) warnings.push({ id: `${key}-${id}`, part: id, ...w });
           }
           break;
         }

@@ -18,6 +18,7 @@ SENSOR_TAG="${SENSOR_TAG:-1.1.14}"
 DHT_TAG="${DHT_TAG:-1.4.6}"
 NEOPIXEL_TAG="${NEOPIXEL_TAG:-1.12.0}"
 RTC_TAG="${RTC_TAG:-2.1.4}"
+STEPPER_TAG="${STEPPER_TAG:-1.1.3}"
 # The Keypad library is pinned to a commit.
 KEYPAD_COMMIT="${KEYPAD_COMMIT:-801285059681542c43d35fb56c3847c11ce0023f}"
 CORE_DIR="${CORE_SRC:-}"
@@ -38,6 +39,12 @@ LCD_DIR="${LCD_SRC:-}"
 if [ -z "$LCD_DIR" ]; then
   LCD_DIR="$(mktemp -d)/lcd"
   git clone --quiet --depth 1 --branch "$LCD_TAG" https://github.com/arduino-libraries/LiquidCrystal.git "$LCD_DIR"
+fi
+
+STEPPER_DIR="${STEPPER_SRC:-}"
+if [ -z "$STEPPER_DIR" ]; then
+  STEPPER_DIR="$(mktemp -d)/stepper"
+  git clone --quiet --depth 1 --branch "$STEPPER_TAG" https://github.com/arduino-libraries/Stepper.git "$STEPPER_DIR"
 fi
 
 fetch() { # <env override> <repo> <tag> <name>
@@ -79,6 +86,7 @@ cp -r "$DHT_DIR" "$ROOT/libraries/DHT_sensor_library"
 cp -r "$NEOPIXEL_DIR" "$ROOT/libraries/Adafruit_NeoPixel"
 cp -r "$RTC_DIR" "$ROOT/libraries/RTClib"
 cp -r "$KEYPAD_DIR" "$ROOT/libraries/Keypad"
+cp -r "$STEPPER_DIR" "$ROOT/libraries/Stepper"
 rm -rf "$ROOT"/libraries/*/.git "$ROOT"/libraries/*/examples
 
 MCU=atmega328p
@@ -107,7 +115,7 @@ build_dir() { # <src dir> <out archive> <extra include>
 
 echo "building core"
 build_dir "$ROOT/cores/arduino" "$ROOT/build/core.a"
-for lib in Wire SPI EEPROM SoftwareSerial Servo LiquidCrystal Adafruit_BusIO Adafruit_GFX Adafruit_SSD1306 Adafruit_Sensor DHT_sensor_library Adafruit_NeoPixel Keypad RTClib; do
+for lib in Wire SPI EEPROM SoftwareSerial Servo LiquidCrystal Adafruit_BusIO Adafruit_GFX Adafruit_SSD1306 Adafruit_Sensor DHT_sensor_library Adafruit_NeoPixel Keypad RTClib Stepper; do
   echo "building $lib"
   src="$ROOT/libraries/$lib/src"
   [ -d "$src" ] || src="$ROOT/libraries/$lib"

@@ -407,6 +407,15 @@ function deviceExamples(): Example[] {
     [uno(-30, 2), p("rtc", "rtc", 10, 20)],
     [w(pin("rtc", "gnd"), U("gnd2"), BLACK), w(pin("rtc", "vcc"), U("5v"), RED), w(pin("rtc", "sda"), U("a4"), GREEN2), w(pin("rtc", "scl"), U("a5"), YELLOW)],
   );
+  const stepturn = make(
+    "stepturn", "Stepper motor turns",
+    "One exact turn clockwise, then one back, counted out in 2048 steps.",
+    [uno(-30, 6), p("step", "stepper", 10, 24)],
+    [
+      w(pin("step", "gnd"), U("gnd2"), BLACK), w(pin("step", "vcc"), U("5v"), RED),
+      w(pin("step", "in1"), U("d8"), BLUE), w(pin("step", "in2"), U("d9"), GREEN2), w(pin("step", "in3"), U("d10"), YELLOW), w(pin("step", "in4"), U("d11"), ORANGE),
+    ],
+  );
 
-  return [rgb, sevenseg, servo, servoKnob, ultrasonic, lcdhello, pwmscope, plotter, i2cscan, oledhello, weather, rainbow, codelock, shiftcount, clock];
+  return [rgb, sevenseg, servo, servoKnob, ultrasonic, lcdhello, pwmscope, plotter, i2cscan, oledhello, weather, rainbow, codelock, shiftcount, clock, stepturn];
 }

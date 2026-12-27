@@ -1,0 +1,81 @@
+"use client";
+
+/** Drawings of the output parts whose devices are in sim/outputs.ts. 10 units are 0.1 inch. */
+import type { PartLive } from "@/sim/engine";
+
+const MONO = "var(--font-mono)";
+
+function Lead({ d }: { d: string }) {
+  return (
+    <>
+      <path d={d} fill="none" stroke="#8b9095" strokeWidth={1.7} strokeLinecap="round" />
+      <path d={d} fill="none" stroke="#b4b8bc" strokeWidth={1} strokeLinecap="round" />
+    </>
+  );
+}
+
+const CABLE = ["#e8742a", "#e8b10e", "#e77fb0", "#2f6fd6", "#d63a2f"];
+
+export function StepperGfx({ live }: { live?: PartLive }) {
+  const ch = live?.channels ?? {};
+  return (
+    <g>
+      {[0, 10, 20, 30, 50, 60].map((x) => <Lead key={x} d={`M${x} 0 V-10`} />)}
+
+      {/* driver board */}
+      <rect x={-38} y={-136} width={136} height={130} rx={4} fill="#1d6b45" />
+      <rect x={-38} y={-136} width={136} height={130} rx={4} fill="url(#g-shade-v)" opacity={0.35} />
+      {[[-31, -129], [91, -129], [-31, -13], [91, -13]].map(([x, y]) => <circle key={`${x}${y}`} cx={x} cy={y} r={3.6} fill="#e9ecee" stroke="#c9a227" strokeWidth={1.4} />)}
+      {/* cable to the motor, then its socket */}
+      {CABLE.map((c, i) => (
+        <path key={c} d={`M${18 + i * 6} -122 C${18 + i * 6} -146 ${24 + i * 3} -138 ${24 + i * 3} -160`} fill="none" stroke={c} strokeWidth={2.4} />
+      ))}
+      <rect x={10} y={-128} width={40} height={13} rx={1.5} fill="#f1efe8" stroke="#c9c5b8" strokeWidth={0.7} />
+      {/* ULN2003 */}
+      <rect x={-12} y={-98} width={84} height={26} rx={1.5} fill="#1c1e20" />
+      {Array.from({ length: 8 }, (_, i) => [
+        <rect key={`t${i}`} x={-6 + i * 10} y={-102} width={3} height={4} fill="#b4b8bc" />,
+        <rect key={`b${i}`} x={-6 + i * 10} y={-72} width={3} height={4} fill="#b4b8bc" />,
+      ])}
+      <path d="M-12 -88.5 a3.5 3.5 0 0 1 0 7" fill="#0b0c0d" />
+      <text x={30} y={-82} fontSize={8} fill="#c9ced2" textAnchor="middle" fontFamily={MONO}>ULN2003AN</text>
+      {/* one light for each coil */}
+      {["in1", "in2", "in3", "in4"].map((k, i) => {
+        const x = -15 + i * 18, v = ch[k] ?? 0;
+        return (
+          <g key={k}>
+            {v > 0.03 && <circle cx={x} cy={-50} r={12} fill="#ff3b30" opacity={v * 0.4} />}
+            <circle cx={x} cy={-50} r={5.4} fill="#7c1d1a" />
+            <circle cx={x} cy={-50} r={5.4} fill="#ff5a4d" opacity={v} />
+            <circle cx={x} cy={-50} r={5.4} fill="url(#g-dome)" />
+            <text x={x} y={-36} fontSize={6} fill="#dff0e6" textAnchor="middle" fontFamily={MONO}>{"ABCD"[i]}</text>
+          </g>
+        );
+      })}
+      <rect x={-5} y={-17} width={40} height={8} rx={1} fill="#16181a" />
+      <rect x={45} y={-17} width={20} height={8} rx={1} fill="#16181a" />
+      <g fontSize={6} fill="#dff0e6" textAnchor="middle" fontFamily={MONO}>
+        {[1, 2, 3, 4].map((n, i) => <text key={n} x={i * 10} y={-20}>{n}</text>)}
+        <text x={-17} y={-20}>IN</text>
+        <text x={50} y={-20}>−</text>
+        <text x={60} y={-20}>+</text>
+        <text x={79} y={-20}>5 V</text>
+      </g>
+
+      {/* motor, seen from the shaft */}
+      <rect x={-37} y={-228} width={134} height={14} rx={7} fill="url(#g-metal)" stroke="#767d83" strokeWidth={0.7} />
+      {[-30, 90].map((x) => <circle key={x} cx={x} cy={-221} r={3.6} fill="#3a3f44" />)}
+      <rect x={5} y={-176} width={50} height={18} rx={2} fill="#3d7ccc" />
+      <circle cx={30} cy={-221} r={52} fill="url(#g-metal)" stroke="#767d83" strokeWidth={0.8} />
+      <circle cx={30} cy={-221} r={46} fill="none" stroke="#fff" strokeOpacity={0.5} strokeWidth={0.8} />
+      <text x={30} y={-184} fontSize={6} fill="#5d646a" textAnchor="middle" fontFamily={MONO}>28BYJ-48 5V DC</text>
+      <circle cx={30} cy={-232} r={17} fill="#c3c8cc" stroke="#8e959b" strokeWidth={0.8} />
+      {/* the shaft, wearing a pointer so its turning can be seen */}
+      <g transform={`rotate(${live?.deg ?? 0} 30 -232)`}>
+        <path d="M26 -228 L28.4 -270 L30 -274 L31.6 -270 L34 -228 Z" fill="#d6342b" stroke="#8e1d17" strokeWidth={0.6} />
+        <circle cx={30} cy={-232} r={9.5} fill="#d8b04a" stroke="#8d6c1e" strokeWidth={0.8} />
+        <path d="M24 -239.4 V-224.6 M36 -239.4 V-224.6" stroke="#8d6c1e" strokeWidth={1} />
+      </g>
+    </g>
+  );
+}

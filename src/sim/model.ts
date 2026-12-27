@@ -389,7 +389,8 @@ export function compile(doc: Doc, rt: Runtime): Compiled {
       case "dht11":
       case "neopixel":
       case "shiftreg":
-      case "rtc": {
+      case "rtc":
+      case "stepper": {
         const sup = DEVICE_SUPPLY[p.type];
         const vcc = N(id, sup.vcc), gnd = N(id, sup.gnd);
         const handle: DeviceHandle = { drivers: new Map(), vcc, gnd };
@@ -407,6 +408,8 @@ export function compile(doc: Doc, rt: Runtime): Compiled {
           elems.push({ k: "D", a: N(id, "a"), b: mid, is: satCurrent(3.0, 0.02, nvt, 4), nvt, part: id, tag: "bl" });
           elems.push({ k: "R", a: mid, b: N(id, "k"), r: 47, part: id, tag: "series" });
         }
+        // Each ULN2003 input is a transistor's base behind 2.7 kΩ: about 1.3 mA from a 5 V pin.
+        if (p.type === "stepper") for (const pin of ["in1", "in2", "in3", "in4"]) elems.push({ k: "R", a: N(id, pin), b: gnd, r: 3700, part: id, tag: "load" });
         devices.set(id, handle);
         break;
       }

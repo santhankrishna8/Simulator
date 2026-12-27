@@ -35,7 +35,8 @@ export type PartType =
   | "ldr"
   | "buzzer"
   | "motor"
-  | "meter";
+  | "meter"
+  | "stepper";
 
 export interface PinDef {
   id: string;
@@ -851,6 +852,28 @@ const defs: PartDef[] = [
       wiring:
         "Voltage: touch the probes across a part, in parallel. Current: break the circuit and put the meter in the gap, in series.",
       limits: "In current mode the meter is nearly a plain wire. Putting it across a battery is a short circuit.",
+    },
+  },
+  {
+    type: "stepper",
+    name: "Stepper motor",
+    category: "Output",
+    blurb: "28BYJ-48 with ULN2003 driver board",
+    pins: [
+      { id: "in1", x: 0, y: 0, label: "IN1" },
+      { id: "in2", x: 1, y: 0, label: "IN2" },
+      { id: "in3", x: 2, y: 0, label: "IN3" },
+      { id: "in4", x: 3, y: 0, label: "IN4" },
+      { id: "gnd", x: 5, y: 0, label: "− (GND)" },
+      { id: "vcc", x: 6, y: 0, label: "+ (5 V)" },
+    ],
+    box: { x: -4, y: -28, w: 14, h: 28.6 },
+    defaults: {},
+    props: [],
+    learn: {
+      what: "A motor that turns in small, equal steps, so a sketch can move it by an exact amount without a sensor. Four coils pull its rotor round in turn, and gears inside slow it down 64 times: 2048 full steps make one turn of the shaft. The driver board switches the coils, as they need far more current than a pin can give.",
+      wiring: "− to GND, + to 5V, and IN1 to IN4 to four digital pins such as 8 to 11. In a sketch, #include <Stepper.h> and make a Stepper motor(2048, 8, 10, 9, 11). Note the order: IN1, IN3, IN2, IN4. Then call setSpeed(10) and step(2048). A negative number turns it the other way.",
+      limits: "It keeps up with about 500 full steps a second, which is 15 turns a minute. Any faster and it stalls, though the sketch cannot tell. Two coils on draw about 170 mA, even when it is holding still. The real gears are 63.68 to 1, so a real shaft needs about 2038 steps for a turn; here it is exactly 2048. The load on the shaft and slow speeding-up are not simulated.",
     },
   },
 ];
