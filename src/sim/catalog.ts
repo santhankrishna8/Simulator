@@ -542,7 +542,7 @@ const defs: PartDef[] = [
     learn: {
       what: "A chip that takes 8 bits one at a time on one wire, then shows all 8 at once on its outputs. Each pulse on SRCLK moves one bit in. A pulse on RCLK copies them to the outputs. Three Uno pins can so control 8 outputs, or more with several chips in a row.",
       wiring: "Place it across the centre gap, notch to the left. VCC and SRCLR to 5V, GND and OE to GND. SER, SRCLK and RCLK go to three digital pins. In a sketch, set the latch LOW, call shiftOut(data, clock, MSBFIRST, value), then set the latch HIGH.",
-      limits: "Each output can give about 20 mA, but the whole chip only 70 mA, so use 330 Ω or more with each LED. If SRCLR is left unconnected the chip may keep clearing itself; here it reads as low.",
+      limits: "Each output can give about 20 mA, but the whole chip only 70 mA, so use 330 Ω or more with each LED. If SRCLR is left unconnected the chip may keep clearing itself; here it reads as low. Send bits with shiftOut(): SPI.transfer() does not reach the pins in this simulator.",
     },
   },
   {

@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { copyParts, moveParts, partBox, pasteClip, removeParts } from "./edit";
 import { EXAMPLES } from "./sim/examples";
-import { collides } from "./sim/model";
+import { CATALOG } from "./sim/catalog";
+import { collides, holeMap, pinPos, type Doc } from "./sim/model";
 
 const bench = (id: string) => structuredClone(EXAMPLES.find((e) => e.id === id)!.doc);
 let n = 0;
@@ -43,5 +44,29 @@ describe("copy and paste", () => {
     const doc = bench("blink");
     const out = removeParts(doc, ["uno"]);
     expect(out.wires.some((w) => w.a.part === "uno" || w.b.part === "uno")).toBe(false);
+  });
+});
+
+describe("breadboards and parts that are not plugged in", () => {
+  const board = (id: string, x: number, y: number) => ({ id, type: "breadboard" as const, x, y, rot: 0 as const, props: {} });
+  const led = (id: string, x: number, y: number) => ({ id, type: "led" as const, x, y, rot: 0 as const, props: {} });
+  const leads = (doc: Doc, p: string) => CATALOG.led.pins.map((q) => holeMap(doc).get(pinPos(doc.parts.find((x) => x.id === p)!, q).join())?.holeId);
+
+  it("does not slide a board's used holes under a part's leads", () => {
+    const [x, y] = [4, -30];
+    const doc: Doc = { parts: [board("bb", 0, 0), led("out", x, y)], wires: [] };
+    // A wire sits in the hole that comes to rest under one of the LED's legs.
+    const hole = holeMap(doc).get(CATALOG.led.pins.map((q) => pinPos(led("t", x, y + 34), q).join()).find((k) => holeMap(doc).has(k))!)!.holeId;
+    doc.wires.push({ id: "w", a: { part: "bb", pin: hole }, b: { part: "bb", pin: "30_1" }, color: "" });
+    expect(moveParts(doc, ["bb"], 0, -34)).toBeNull();
+    expect(moveParts(doc, ["bb"], 0, 3)).not.toBeNull();
+  });
+
+  it("does not paste a board underneath loose parts, however full the bench is", () => {
+    const doc: Doc = { parts: [board("bb", 0, 0)], wires: [] };
+    for (let x = -100; x < 140; x += 10) for (let y = -100; y < 120; y += 10) doc.parts.push(led(`l${x}_${y}`, x, y));
+    const out = pasteClip(doc, copyParts({ parts: [board("bb", 0, 0)], wires: [] }, ["bb"]), id);
+    const fresh = out && { parts: out.doc.parts.filter((p) => p.type !== "breadboard" || out.ids.includes(p.id)), wires: [] };
+    expect(fresh?.parts.filter((p) => p.type === "led" && leads(fresh, p.id).some(Boolean)) ?? []).toEqual([]);
   });
 });

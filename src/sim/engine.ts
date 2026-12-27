@@ -122,6 +122,9 @@ const DEVICE_INFO: Record<string, { name: string; volts: string; make: new (ctx:
   soil: { name: "Soil moisture sensor", volts: "3.3 to 5.5", make: Soil },
 };
 
+/** "part.pin" as its two halves. Part ids from a shared file may have dots in them; pin ids never do. */
+const split = (key: string): [string, string] => [key.slice(0, key.lastIndexOf(".")), key.slice(key.lastIndexOf(".") + 1)];
+
 const OFF = 1e9; // ohms: an unpowered or high-impedance pin
 const PIN_OHMS = 25; // output driver resistance of an ATmega328P pin
 const PULLUP_OHMS = 35_000;
@@ -183,7 +186,7 @@ export class Engine {
   /** Devices to tell when the Uno drives or releases a pin, for wires that carry signals both ways. */
   private byUnoLine = new Map<number, { device: Device; pin: string }[]>();
   /** Uno pins wired to a device's output, which may set their level itself, ahead of the circuit solver. */
-  private directPins = new Map<number, { device: Device; pin: string }>();
+  private directPins = new Map<number, { device: Device; pin: string }[]>();
   /** For each device output, the inputs of other devices wired to it. */
   private links = new Map<string, { device: Device; pin: string }[]>();
   /** Device inputs that get their level from another device's output. */
@@ -191,6 +194,10 @@ export class Engine {
   /** I²C devices on the bus, by address; shared with the chip's bus. */
   private i2cSlaves = new Map<number, I2cSlave>();
   private devLevel = new Map<string, boolean>();
+  /** What each device pin gets its level from, to notice when it is plugged in somewhere else. */
+  private sources = new Map<string, string>();
+  /** What devices asked to happen a moment later while there is no running chip to time it. */
+  private soon: (() => void)[] = [];
   /** Last-seen voltages that decide whether the board is powered or in reset. */
   private uV = { v5: 0, vin: 0, reset: 5 };
 
@@ -279,10 +286,9 @@ export class Engine {
       if (i >= 14) mcu.adc.channelValues[i - 14] = Math.min(5, Math.max(0, volts));
       const mode = this.lastModes[i];
       if (mode !== "input" && mode !== "pullup") return;
-      const direct = this.directPins.get(i);
-      if (direct?.device.decides(direct.pin)) {
+      const out = this.directLevel(i);
+      if (out !== undefined) {
         // The device sets this input at an exact cycle; this only catches up after a restart.
-        const out = !!direct.device.outputs[direct.pin];
         if (out !== this.lastLevel[i]) mcu.setInput(i, out);
         this.lastLevel[i] = out;
         return;
@@ -313,6 +319,12 @@ export class Engine {
     this.baud = mcu.baud;
   }
 
+  /** The level devices put on a Uno pin, or undefined if none decides it. Where two disagree, low wins. */
+  private directLevel(unoPin: number): boolean | undefined {
+    const on = this.directPins.get(unoPin)?.filter((d) => d.device.decides(d.pin));
+    return on?.length ? on.every((d) => d.device.outputs[d.pin]) : undefined;
+  }
+
   reset() {
     this.mcu = null;
     this.afterWatchdog = false;
@@ -339,6 +351,8 @@ export class Engine {
     this.devices.clear();
     this.devKinds.clear();
     this.devLevel.clear();
+    this.sources.clear();
+    this.soon = [];
     this.chanNow.clear();
     this.scopes.clear();
   }
@@ -354,20 +368,22 @@ export class Engine {
         const id = part.id;
         const ctx: DeviceCtx = {
           cycles: () => this.mcu?.cycles ?? 0,
-          schedule: (cycles, fn) => this.mcu?.schedule(cycles, fn),
+          schedule: (cycles, fn) => (this.mcu ? this.mcu.schedule(cycles, fn) : void this.soon.push(fn)),
           drive: (pin, level) => {
             const dev = this.devices.get(id);
             if (dev) dev.outputs[pin] = level;
             const up = this.bindings.get(`${id}.${pin}`);
             if (up !== undefined && this.mcu) {
-              this.mcu.setInput(up, level); // the chip ignores it while the pin is an output
-              this.lastLevel[up] = level;
+              const seen = level && this.directLevel(up) !== false;
+              this.mcu.setInput(up, seen); // the chip ignores it while the pin is an output
+              this.lastLevel[up] = seen;
             }
             this.links.get(`${id}.${pin}`)?.forEach((t) => t.device.input(t.pin, level));
           },
         };
         this.devices.set(id, new DEVICE_INFO[part.type].make(ctx));
         this.devKinds.set(id, part.type);
+        for (const key of [...this.sources.keys()]) if (split(key)[0] === id) this.sources.delete(key);
       }
       this.devices.get(part.id)!.props = part.props;
       this.devices.get(part.id)!.pushed = pressed.has(part.id);
@@ -384,7 +400,7 @@ export class Engine {
     this.links.clear();
     this.linked.clear();
     c.bindings.forEach((unoPin, key) => {
-      const [id, pin] = key.split(".");
+      const [id, pin] = split(key);
       const device = this.devices.get(id);
       if (!device) return;
       if (device.inputs.includes(pin as never)) {
@@ -392,22 +408,38 @@ export class Engine {
         list.push({ device, pin });
         this.byUnoPin.set(unoPin, list);
       } else if (device.drives.includes(pin)) {
-        this.directPins.set(unoPin, { device, pin });
+        this.directPins.set(unoPin, [...(this.directPins.get(unoPin) ?? []), { device, pin }]);
         this.byUnoLine.set(unoPin, [...(this.byUnoLine.get(unoPin) ?? []), { device, pin }]);
       }
     });
+    const from = new Map<string, string>();
     c.links.forEach((others, key) => {
-      const [id, pin] = key.split(".");
+      const [id, pin] = split(key);
       if (!this.devices.get(id)?.drives.includes(pin)) return;
       const targets = others.flatMap((o) => {
-        const [oid, opin] = o.split(".");
+        const [oid, opin] = split(o);
         const device = this.devices.get(oid);
-        if (!device?.inputs.includes(opin as never) || c.bindings.has(o)) return [];
+        if (!device?.inputs.includes(opin as never)) return [];
         this.linked.add(o);
+        from.set(o, key);
         return [{ device, pin: opin }];
       });
       if (targets.length) this.links.set(key, targets);
     });
+    // Edges are all a device hears of, so one that was just plugged in must be told how things stand.
+    for (const [id, dev] of this.devices) {
+      for (const pin of [...dev.inputs, ...dev.drives]) {
+        const key = `${id}.${pin}`, link = from.get(key), up = c.bindings.get(key);
+        const source = link ?? (up === undefined ? "circuit" : `D${up}`);
+        if (this.sources.get(key) === source) continue;
+        this.sources.set(key, source);
+        this.devLevel.delete(key);
+        const mode = up === undefined || !this.mcu ? "input" : this.mcu.pinMode(up);
+        if (dev.drives.includes(pin)) dev.line(pin, mode);
+        else if (link !== undefined) dev.input(pin, !!this.devices.get(split(link)[0])!.outputs[split(link)[1]]);
+        else if (mode === "high" || mode === "low") dev.input(pin, mode === "high");
+      }
+    }
     for (const [id, dev] of this.devices) {
       if (dev instanceof Keypad) dev.setHeld([...pressed].filter((k) => k.startsWith(`${id}:`)).map((k) => k.slice(id.length + 1)).sort());
     }
@@ -452,14 +484,13 @@ export class Engine {
   }
 
   /** Before a solve: set each device's load and output drivers. */
-  private driveDevices(c: Compiled, v: Float64Array) {
+  private driveDevices(c: Compiled) {
     c.devices.forEach((h, id) => {
       const dev = this.devices.get(id);
       if (!dev) return;
       if (h.load) h.load.r = dev.load();
-      const vcc = h.vcc === undefined || h.gnd === undefined ? 0 : v[h.vcc] - v[h.gnd];
       h.drivers.forEach((e, pin) => {
-        const d = dev.driver(pin, vcc);
+        const d = dev.driver(pin, dev.vcc);
         e.v = d.v;
         e.r = d.r;
       });
@@ -469,27 +500,38 @@ export class Engine {
 
   /** After a solve: read each device's supply and unwired inputs, and let it move. */
   private senseDevices(c: Compiled, v: Float64Array, dt: number) {
+    const due = this.soon;
+    this.soon = [];
+    due.forEach((fn) => fn());
     c.devices.forEach((h, id) => {
       const dev = this.devices.get(id);
       if (!dev) return;
       const gnd = h.gnd === undefined ? 0 : v[h.gnd];
       const vcc = h.vcc === undefined ? 0 : v[h.vcc] - gnd;
+      dev.vcc = vcc;
       dev.outAmps = 0;
       h.drivers.forEach((e) => (dev.outAmps += Math.max(0, (e.v - (v[e.a] - v[e.b])) / e.r)));
       const pinV = (pin: string) => {
         const n = c.nodeOf.get(`${id}.${pin}`);
         return n === undefined ? 0 : v[n] - gnd;
       };
-      // Inputs that are not wired straight to a Uno pin are read as voltages.
+      // Inputs that no Uno pin or other device is driving are read as voltages. On a low supply the
+      // thresholds come down with it, as they do in a real CMOS chip.
+      const hi = vcc < 2 ? 3 : Math.min(3, 0.7 * vcc), lo = vcc < 2 ? 1.5 : Math.min(1.5, 0.3 * vcc);
       for (const pin of dev.inputs) {
-        if (this.bindings.has(`${id}.${pin}`) || this.linked.has(`${id}.${pin}`)) continue;
-        const key = `${id}.${pin}`;
+        const key = `${id}.${pin}`, up = this.bindings.get(key);
+        if (this.linked.has(key)) continue;
+        const mode = up === undefined ? undefined : this.mcu?.pinMode(up);
+        if (mode === "high" || mode === "low") {
+          this.devLevel.set(key, mode === "high");
+          continue;
+        }
         const volts = pinV(pin);
         const prev = this.devLevel.get(key);
-        const level = volts > 3.0 ? true : volts < 1.5 ? false : (prev ?? false);
+        const level = volts > hi ? true : volts < lo ? false : (prev ?? false);
         if (level === prev) continue;
         this.devLevel.set(key, level);
-        if (prev !== undefined || level) dev.input(pin, level);
+        dev.input(pin, level);
       }
       let backlightAmps = 0;
       const dm = this.chanNow.get(id)?.bl;
@@ -568,7 +610,7 @@ export class Engine {
 
     for (let s = 0; s < steps; s++) {
       if (c.uno) this.driveUno(c.uno);
-      this.driveDevices(c, v);
+      this.driveDevices(c);
       for (const t of tmp36s) {
         const supply = this.tmp36Supply.get(t.id) ?? 0;
         t.e.v = 0.5 + 0.01 * t.celsius;

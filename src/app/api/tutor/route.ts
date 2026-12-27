@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { env } from "@/env";
-import { makeLimiter } from "../limit";
+import { makeLimiter, readJson } from "../limit";
 import { benchMessage, SYSTEM_PROMPT } from "@/tutor/prompt";
 
 export const maxDuration = 60;
@@ -38,7 +38,7 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  const parsed = body.safeParse(await request.json().catch(() => null));
+  const parsed = body.safeParse(await readJson(request));
   if (!parsed.success) return fail(400, "bad-request", "Ask a question of up to 1,500 characters.");
 
   let cfg;
@@ -134,7 +134,7 @@ export async function POST(request: Request) {
       }
     },
     cancel() {
-      void reader.cancel();
+      void reader.cancel().catch(() => {}); // already broken off if the visitor has gone
     },
   });
   return new Response(stream, { headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store", "x-accel-buffering": "no" } });

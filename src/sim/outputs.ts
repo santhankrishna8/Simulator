@@ -50,7 +50,6 @@ export class Stepper extends Device {
   private movedTo = 0;
   private changedAt = 0;
   private rpm = 0;
-  private vcc = 0;
   private glow = [0, 0, 0, 0];
 
   private now() {

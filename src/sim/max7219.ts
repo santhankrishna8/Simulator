@@ -18,7 +18,6 @@ export class Matrix8x8 extends Device {
   readonly drives = ["dout"];
   private level: Record<string, boolean> = {};
   private shift = 0;
-  private vcc = 0;
   private digits = new Array<number>(8).fill(0);
   private decode = 0;
   private intensity = 0;

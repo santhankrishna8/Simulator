@@ -29,7 +29,6 @@ function floatingSwitch(name: string, pushed: boolean, look: Look): Problem | nu
 export class Joystick extends Device {
   readonly inputs = [] as const;
   private volts = { x: 0, y: 0 };
-  private vcc = 0;
 
   step(env: DeviceEnv) {
     this.powered = env.vcc >= 2.5;

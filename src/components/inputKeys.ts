@@ -13,29 +13,18 @@ function tilt(id: string) {
   setProp(id, "y", on("s") - on("w"), false);
 }
 
-/** Work a selected part from the keyboard: Space pushes it (or walks past a motion sensor), and A and D turn a knob, and W A S D tilt a joystick. Returns whether the key did anything. */
-export function inputKey(part: Part, key: string, down: boolean): boolean {
+/** Work a selected part from the keyboard: A and D turn a knob, and W A S D tilt a joystick. Returns whether the key did anything. */
+export function inputKey(part: Part, key: string): boolean {
   const k = key.toLowerCase();
-  const { setPressed } = useStore.getState();
-  if (part.type === "joystick") {
-    if (k === " ") setPressed(part.id, down);
-    else if ("wasd".includes(k)) {
-      if (down && !tilting.get(part.id)?.has(k)) {
-        tilting.set(part.id, (tilting.get(part.id) ?? new Set()).add(k));
-        tilt(part.id);
-      }
-    } else return false;
+  if (part.type === "joystick" && /^[wasd]$/.test(k)) {
+    if (!tilting.get(part.id)?.has(k)) {
+      tilting.set(part.id, (tilting.get(part.id) ?? new Set()).add(k));
+      tilt(part.id);
+    }
     return true;
   }
-  if (part.type === "rotary") {
-    if (k === " ") setPressed(part.id, down);
-    else if (k === "a" || k === "d") {
-      if (down) turnKnob(part.id, k === "d" ? 1 : -1);
-    } else return false;
-    return true;
-  }
-  if (part.type === "pir" && k === " ") {
-    setPressed(part.id, down);
+  if (part.type === "rotary" && (k === "a" || k === "d")) {
+    turnKnob(part.id, k === "d" ? 1 : -1);
     return true;
   }
   return false;

@@ -105,7 +105,10 @@ export class Mcu {
         if (!this.onPin) return;
         for (let bit = 0; bit < bits; bit++) {
           const state = port.pinState(bit);
-          if (state !== PinState.High && state !== PinState.Low) continue;
+          if (state !== PinState.High && state !== PinState.Low) {
+            this.emitted[base + bit] = undefined; // let go: whatever comes next is news again
+            continue;
+          }
           const level = state === PinState.High;
           if (this.emitted[base + bit] === level) continue;
           this.emitted[base + bit] = level;

@@ -13,6 +13,9 @@ export const RAM_MAX = 2048;
 const MAX_SOURCE = 60_000;
 const TIMEOUT_MS = 25_000;
 const MAX_LOG = 200_000;
+/** Most memory (KB) and most written to one file (512-byte blocks) for each compiler process. */
+const MAX_MEMORY_KB = 1_000_000;
+const MAX_FILE_BLOCKS = 65_536;
 /**
  * When the service runs as root (as in its Docker image), the compiler runs as this user instead,
  * so a sketch that finds a hole in it still cannot read the service's own secrets.
@@ -67,7 +70,7 @@ const COMMON = [
   `-mmcu=${MCU}`, "-DF_CPU=16000000L", "-DARDUINO=10819", "-DARDUINO_AVR_UNO", "-DARDUINO_ARCH_AVR",
   `-I${ROOT}/cores/arduino`, `-I${ROOT}/variants/standard`,
 ];
-const CXXFLAGS = ["-c", "-Os", "-w", "-std=gnu++11", "-fpermissive", "-fno-exceptions", "-ffunction-sections", "-fdata-sections", "-fno-threadsafe-statics", ...COMMON];
+const CXXFLAGS = ["-c", "-Os", "-w", "-std=gnu++11", "-fpermissive", "-fno-exceptions", "-ffunction-sections", "-fdata-sections", "-fno-threadsafe-statics", "-fno-diagnostics-show-caret", ...COMMON];
 
 /* ---------- source checks and preprocessing ---------- */
 
@@ -118,7 +121,7 @@ export function rulePaths(rule) {
  * Assembler commands that read files, or that build other commands out of pieces. Searched for
  * in the compiler's output, after every macro and split string has been put together.
  */
-const ASM_READS = /\.\s*(?:incbin|include|macro|altmacro|irpc?)\b/i;
+const ASM_READS = /\.\s*(?:incbin|include|macro|altmacro|irpc?|mri)\b/i;
 
 /** Replace comments, strings and preprocessor lines with spaces, keeping every offset. */
 function blank(src) {
@@ -199,14 +202,27 @@ async function readOwn(file) {
   }
 }
 
-function run(cmd, args, cwd, deadline) {
+const LIMITED = `ulimit -v ${MAX_MEMORY_KB}; ulimit -f ${MAX_FILE_BLOCKS}; exec "$@"`;
+
+/**
+ * Run a tool with a cap on time, memory and file size: a sketch can ask for all three without end.
+ * It gets a process group of its own, because avr-gcc is only a front for the programs that do the
+ * work, and stopping it alone would leave those running.
+ */
+export function run(cmd, args, cwd, deadline) {
   return new Promise((resolve) => {
-    const p = spawn(cmd, args, { cwd, stdio: ["ignore", "pipe", "pipe"], env: { PATH: process.env.PATH, LANG: "C", TMPDIR: cwd }, ...dropTo });
+    const p = spawn("/bin/sh", ["-c", LIMITED, "sh", cmd, ...args], { cwd, detached: true, stdio: ["ignore", "pipe", "pipe"], env: { PATH: process.env.PATH, LANG: "C", TMPDIR: cwd }, ...dropTo });
     let out = "";
     const add = (d) => {
       if (out.length < MAX_LOG) out += d;
     };
-    const kill = setTimeout(() => p.kill("SIGKILL"), Math.max(1000, deadline - Date.now()));
+    const kill = setTimeout(() => {
+      try {
+        process.kill(-p.pid, "SIGKILL");
+      } catch {
+        /* it has just ended by itself */
+      }
+    }, Math.max(1000, deadline - Date.now()));
     p.stdout.on("data", add);
     p.stderr.on("data", add);
     p.on("error", (e) => { clearTimeout(kill); resolve({ code: -1, out: String(e) }); });
@@ -257,7 +273,7 @@ export async function compile(source) {
   if (dropTo) await chown(dir, dropTo.uid, dropTo.gid);
   try {
     await writeFile(path.join(dir, "sketch.cpp"), prepare(source), { mode: 0o644 });
-    const libs = withDependencies([...new Set([...source.matchAll(/#\s*include\s*[<"]([^>"\n]+)[>"]/g)].map((m) => LIBRARIES[m[1]]).filter(Boolean))]);
+    const libs = withDependencies([...new Set([...source.matchAll(/#\s*include\s*[<"]([^>"\n]+)[>"]/g)].filter((m) => Object.hasOwn(LIBRARIES, m[1])).map((m) => LIBRARIES[m[1]]))]);
     // Wire pulls in nothing else, but libraries may include one another.
     const incs = libs.flatMap((l) => {
       const base = existsSync(path.join(ROOT, "libraries", l, "src")) ? path.join(ROOT, "libraries", l, "src") : path.join(ROOT, "libraries", l);
@@ -296,8 +312,9 @@ export async function compile(source) {
     if (as.code !== 0) return compilerFailed(as.out);
 
     const archives = [...libs.map((l) => path.join(ROOT, "build", `lib-${l}.a`)), path.join(ROOT, "build", "core.a")];
-    // A group lets libraries that use each other resolve in any order.
-    const ld = await run("avr-gcc", ["-w", "-Os", "-Wl,--gc-sections", `-mmcu=${MCU}`, "-o", "sketch.elf", "sketch.o", "-Wl,--start-group", ...archives, "-Wl,--end-group", "-lm"], dir, deadline);
+    // A group lets libraries that use each other resolve in any order. Without the "no" flags, a sketch
+    // could fake a link-time-optimisation section and so start the compiler again with its own options.
+    const ld = await run("avr-gcc", ["-w", "-Os", "-fno-lto", "-fno-use-linker-plugin", "-Wl,--gc-sections", `-mmcu=${MCU}`, "-o", "sketch.elf", "sketch.o", "-Wl,--start-group", ...archives, "-Wl,--end-group", "-lm"], dir, deadline);
     if (ld.code !== 0) {
       const undefinedRef = /undefined reference to `([^']+)'/.exec(ld.out);
       if (/region `(data|text)' overflowed|not within region `(data|text)'/.test(ld.out)) {
