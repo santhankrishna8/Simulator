@@ -658,7 +658,7 @@ export class Rtc extends I2cDevice {
     return {
       extra: {
         "Clock reads": this.chip.text(),
-        "Time was lost": this.chip.lost ? "Yes: the sketch must set it" : "No",
+        "Time was lost": this.chip.lost ? "Yes: the sketch must set it" : this.made === "lost" ? "Yes, and the sketch has set it" : "No",
         "I²C address": "0x68",
         Bus: this.onBus ? "SDA to A4, SCL to A5" : "SDA and SCL are not wired to A4 and A5",
         State: this.powered ? "Ready" : "No power (needs 2.3 to 5.5 V)",

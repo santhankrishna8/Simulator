@@ -6,7 +6,7 @@ import s from "./start.module.css";
 export const metadata: Metadata = {
   title: "Simulator: learn electronics and Arduino by building",
   description:
-    "A breadboard, an Arduino Uno and real instruments in your browser. Circuits are solved live, sketches compile with avr-gcc, and 17 guided lessons check your wiring and code as you go.",
+    "A breadboard, an Arduino Uno and real instruments in your browser. Circuits are solved live, sketches compile with avr-gcc, and 22 guided lessons check your wiring and code as you go.",
 };
 
 const features = [
@@ -31,7 +31,7 @@ const features = [
 const steps = [
   {
     title: "Read one short step",
-    body: "Each of the 17 lessons breaks a project into small steps with a clear goal, such as placing an LED or adding a resistor.",
+    body: "Each of the 22 lessons breaks a project into small steps with a clear goal, such as placing an LED or adding a resistor.",
   },
   {
     title: "Build it on the bench",

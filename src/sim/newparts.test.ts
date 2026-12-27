@@ -166,7 +166,7 @@ describe("DS3231 clock", () => {
     const s = t.run(2.2);
     expect(t.serial).toContain("The clock was not set");
     expect(t.serial).toContain("2026-01-01 12:00:01");
-    expect(s.parts.rtc.extra!["Time was lost"]).toBe("No");
+    expect(s.parts.rtc.extra!["Time was lost"]).toBe("Yes, and the sketch has set it");
   });
   it("is not found with SDA disconnected", () => {
     const t = boot("clock");

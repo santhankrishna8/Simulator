@@ -1239,6 +1239,7 @@ const sevensegLesson: Lesson = {
   minutes: 20,
   summary: "Wire a 7-segment display to seven pins and count from 0 to 9 with a table of segment patterns.",
   start: { doc: benchWithGround(), code: TEMPLATE_SEVENSEG },
+  next: "dht11",
   steps: [
     {
       title: "Place the display",

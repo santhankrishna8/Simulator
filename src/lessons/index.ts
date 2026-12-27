@@ -1,8 +1,9 @@
 import { arduinoLessons } from "./content/arduino";
 import { circuitLessons } from "./content/circuits";
+import { deviceLessons } from "./content/devices";
 import type { Lesson, LessonState } from "./types";
 
-export const LESSONS: Lesson[] = [...circuitLessons, ...arduinoLessons];
+export const LESSONS: Lesson[] = [...circuitLessons, ...arduinoLessons, ...deviceLessons];
 
 export const lessonById = (id: string): Lesson | undefined => LESSONS.find((l) => l.id === id);
 

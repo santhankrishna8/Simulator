@@ -78,6 +78,20 @@ function contextFor(
       const part = doc.parts.find((p) => p.type === type);
       if (part) part.props[key] = value;
     },
+    holdKeys: (keys) => {
+      const pad = doc.parts.find((p) => p.type === "keypad");
+      pressed = new Set(pad ? [...keys].map((k) => `${pad.id}:${k}`) : []);
+    },
+    unplug: (type, pin) => {
+      const id = doc.parts.find((p) => p.type === type)?.id;
+      const before = doc.wires;
+      const rewire = (wires: Doc["wires"]) => {
+        doc.wires = wires;
+        live.nets = buildNets(doc);
+      };
+      rewire(before.filter((w) => ![w.a, w.b].some((e) => e.part === id && e.pin === pin)));
+      return () => rewire(before);
+    },
   };
 
   if (step.demo) {
