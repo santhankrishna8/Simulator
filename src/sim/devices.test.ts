@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Engine, type Snapshot } from "./engine";
+import { EXAMPLES } from "./examples";
 import type { Doc, Part, Wire } from "./model";
 import { PREBUILT } from "./prebuilt.generated";
 
@@ -226,15 +227,19 @@ describe("oscilloscope on the bench", () => {
     expect(r.serial).toMatch(/75% duty, filtered voltage: 3\.[0-9]+ V/);
   });
 
-  it("keeps real time with the scope sampling at 10 kHz", () => {
-    const r = rig(scopeDoc(), "pwmscope");
-    r.run(0.5); // warm up
-    const t0 = process.cpuUsage(); // CPU time, so a busy machine does not matter
-    r.run(1);
-    const ms = process.cpuUsage(t0).user / 1000;
-    console.log(`1 simulated second with Uno, filter and scope took ${ms.toFixed(0)} ms`);
-    // Wall-clock speed depends on how busy the machine is (about 0.9 s alone here), so this only
-    // catches a real regression, not a few percent either way.
-    expect(ms).toBeLessThan(2000);
+  it("costs little more to run than a bench without a scope", () => {
+    // Compared on this very machine, and in CPU time, so neither a slow nor a busy one matters.
+    const cost = (r: ReturnType<typeof rig>) => {
+      r.run(0.5); // warm up
+      const best = [0, 1].map(() => {
+        const t0 = process.cpuUsage();
+        r.run(0.5);
+        return process.cpuUsage(t0).user;
+      });
+      return Math.min(...best);
+    };
+    const blink = EXAMPLES.find((e) => e.id === "blink")!.doc;
+    const ratio = cost(rig(scopeDoc(), "pwmscope")) / cost(rig(blink, "blink"));
+    expect(ratio).toBeLessThan(2); // about 1.2
   });
 });
