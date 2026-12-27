@@ -1,8 +1,8 @@
-import { existsSync, mkdtempSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { ROOT, checkSource, compile, findPrototypes, parseDiagnostics, prepare, rulePaths } from "./compile.mjs";
+import { ROOT, checkSource, compile, findPrototypes, parseDiagnostics, prepare, rulePaths, run } from "./compile.mjs";
 
 describe("sketch preparation", () => {
   it("declares functions that are used before they are defined", () => {
@@ -110,6 +110,8 @@ describe.skipIf(!existsSync(`${ROOT}/build/core.a`))("avr-gcc", () => {
 
   describe("never reads files from the machine it runs on", () => {
     const secret = path.join(mkdtempSync(path.join(tmpdir(), "canary-")), "secret.txt");
+    // Run as root, the compiler drops to another user; it must be the checks that stop it, not that.
+    chmodSync(path.dirname(secret), 0o755);
     writeFileSync(secret, "CANARY_TOKEN=supersecret\n#CANARY_TOKEN supersecret\n");
     const rest = "\nvoid setup(){}\nvoid loop(){}\n";
     const asm = (text: string) => `__attribute__((used)) void f(){ asm(${text}); }\nvoid setup(){ f(); }\nvoid loop(){}\n`;
@@ -125,6 +127,7 @@ describe.skipIf(!existsSync(`${ROOT}/build/core.a`))("avr-gcc", () => {
       "a split .include": asm(`".inc" "lude \\"${secret}\\""`),
       "an upper-case .INCBIN": asm(`".INC" "BIN \\"${secret}\\""`),
       "an assembler macro": asm(`".mac" "ro m a b\\n.\\\\a\\\\b \\"${secret}\\"\\n.endm\\nm inc bin"`),
+      "the assembler's other dialect": asm(`".mri 1\\n inc" "bin \\"${secret}\\""`),
       "a raw string": asm(`R"(.inc)" "bin \\"${secret}\\""`),
     };
     for (const [how, sketch] of Object.entries(attempts)) {
@@ -135,9 +138,43 @@ describe.skipIf(!existsSync(`${ROOT}/build/core.a`))("avr-gcc", () => {
       });
     }
 
+    it("a #line that pretends the sketch is that file, so an error would quote it", async () => {
+      const r = await compile(`#line 1 "${secret}"\nint x = nope;${rest}`);
+      expect(r.ok).toBe(false);
+      expect(JSON.stringify(r)).not.toMatch(/supersecret|CANARY_/);
+    });
+
     it("still allows ordinary inline assembly", async () => {
       expect((await compile('void setup(){}\nvoid loop(){ asm volatile("nop"); }\n')).ok).toBe(true);
     });
+  });
+});
+
+describe("limits on the compiler", () => {
+  it("stops the programs a tool started, not only the tool, when time is up", async () => {
+    const t = Date.now();
+    // The sleep holds the output open, so this waits for it unless it is stopped as well.
+    const r = await run("sh", ["-c", "sleep 20 & wait"], tmpdir(), Date.now());
+    expect(Date.now() - t).toBeLessThan(10_000);
+    expect(r.code).not.toBe(0);
+  }, 30_000);
+
+  it.skipIf(!existsSync(`${ROOT}/build/core.a`))("ends a sketch that asks for endless memory, disk or a second compiler", async () => {
+    const asm = (text: string) => `void setup(){ asm(${text}); }\nvoid loop(){}\n`;
+    const attempts = [
+      '/**/#include "/dev/zero"\nvoid setup(){}\nvoid loop(){}\n',
+      asm('".space 3000000000"'),
+      asm('".rept 2000000000\\nnop\\n.endr"'),
+    ];
+    for (const s of attempts) expect((await compile(s)).ok, s).toBe(false);
+    // A fake link-time-optimisation section, whose options the linker would hand to another compiler run.
+    const lto = await compile(asm(`".section .gnu.lto_.opts,\\"e\\",@progbits\\n.ascii \\"'-mmcu=atmega328p'\\\\0\\"\\n.section .gnu.lto_.decls.1,\\"e\\",@progbits\\n.byte 1\\n.comm __gnu_lto_slim,1,1\\n.text"`));
+    expect(JSON.stringify(lto)).not.toContain("lto-wrapper");
+  }, 60_000);
+
+  it("copes with a library name that every JavaScript object has", async () => {
+    // Only a comment, so not an include at all.
+    await expect(compile("// #include <constructor>\nvoid setup(){}\nvoid loop(){}\n")).resolves.toBeTruthy();
   });
 });
 

@@ -47,10 +47,18 @@ createServer(async (req, res) => {
 
   const chunks = [];
   let size = 0;
-  for await (const chunk of req) {
-    size += chunk.length;
-    if (size > MAX_BODY) return send(res, 413, { error: "sketch too large" });
-    chunks.push(chunk);
+  try {
+    // Leaving the loop early must not cut the line before the answer is sent.
+    for await (const chunk of req.iterator({ destroyOnReturn: false })) {
+      size += chunk.length;
+      if (size > MAX_BODY) {
+        res.setHeader("connection", "close");
+        return send(res, 413, { error: "sketch too large" });
+      }
+      chunks.push(chunk);
+    }
+  } catch {
+    return res.destroy(); // the visitor hung up
   }
   const body = Buffer.concat(chunks).toString("utf8");
   let sketch;
@@ -63,6 +71,7 @@ createServer(async (req, res) => {
 
   if (!(await slot())) return send(res, 429, { error: "busy, try again in a moment" });
   try {
+    if (res.destroyed) return; // they gave up while waiting in line
     send(res, 200, await compile(sketch));
   } catch (e) {
     console.error(e);
