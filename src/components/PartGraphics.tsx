@@ -8,7 +8,7 @@ import { OLED_H, OLED_W, pixel } from "@/sim/ssd1306";
 import type { Part } from "@/sim/model";
 import { KEYPAD } from "@/sim/pins";
 import { useStore } from "@/store";
-import { L293dGfx, MatrixGfx, StepperGfx, TurnArrow } from "./OutputGraphics";
+import { BarGraphGfx, L293dGfx, MatrixGfx, StepperGfx, TurnArrow } from "./OutputGraphics";
 
 /** SVG units per grid unit (0.1 inch). */
 export const U = 10;
@@ -1172,6 +1172,7 @@ export function PartGraphic({ part, live }: GProps) {
     case "meter": return <Meter part={part} live={live} />;
     case "stepper": return <StepperGfx live={live} />;
     case "l293d": return <L293dGfx />;
+    case "bargraph": return <BarGraphGfx part={part} live={live} />;
     case "matrix8x8": return <MatrixGfx live={live} />;
   }
 }

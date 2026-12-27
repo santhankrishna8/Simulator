@@ -83,7 +83,7 @@ function PropControl({ part, def }: { part: Part; def: PropDef }) {
     );
   }
   const current = String(part.props[def.key]);
-  const isLed = part.type === "led";
+  const isLed = part.type === "led" || part.type === "bargraph";
   return (
     <div className="field">
       <span className="label">{def.label}</span>

@@ -38,7 +38,8 @@ export type PartType =
   | "meter"
   | "stepper"
   | "l293d"
-  | "matrix8x8";
+  | "matrix8x8"
+  | "bargraph";
 
 export interface PinDef {
   id: string;
@@ -930,6 +931,22 @@ const defs: PartDef[] = [
       what: "64 LEDs in a square, and a chip that lights them one row at a time, so fast that the eye sees them all. The sketch sends the chip 16 bits at a time: a register number, then a value. Registers 1 to 8 hold the picture, one row each, and the others set it up.",
       wiring: "VCC to 5V, GND to GND, and DIN, CS and CLK to three digital pins. Set CS LOW, use shiftOut() for the register and then the value, and set CS HIGH. In setup(), send 7 to register 11 (use all rows), 1 to register 12 (wake up) and a brightness of 0 to 15 to register 10. The SPI library works too, with DIN on 11 and CLK on 13. To add a module, join DOUT to its DIN and share the other wires.",
       limits: "Needs 4 to 5.5 V. With every LED on at full brightness it draws about 320 mA, so keep the brightness low on USB power. Here register 1 is the top row and the highest bit is the left-hand LED; some real modules are turned a quarter or mirrored. The chip keeps its last picture when the Arduino restarts.",
+    },
+  },
+  {
+    type: "bargraph",
+    name: "LED bar graph",
+    category: "Output",
+    blurb: "10 LEDs in a row",
+    pins: Array.from({ length: 10 }, (_, i) => ({ id: `a${i + 1}`, x: i, y: -3, label: `Anode ${i + 1} (+)` }))
+      .concat(Array.from({ length: 10 }, (_, i) => ({ id: `k${i + 1}`, x: i, y: 0, label: `Cathode ${i + 1} (−)` }))),
+    box: { x: -0.7, y: -3.5, w: 10.4, h: 4 },
+    defaults: { color: "red" },
+    props: [{ key: "color", label: "Colour", kind: "choice", options: ["red", "yellow", "green", "blue"].map((value) => ({ value, label: LED_COLORS[value].label })) }],
+    learn: {
+      what: "Ten separate LEDs in one package, side by side. Lighting more of them in a row shows a level, such as volume, battery charge or a sensor reading.",
+      wiring: "Place it across the centre gap. Each LED has its own anode on one side and its own cathode straight across on the other. Send each anode to a digital pin, and each cathode through its own resistor (220 Ω to 1 kΩ) to ground.",
+      limits: "Each segment is an ordinary LED: about 2 V (3 V for blue) and 20 mA. Ten at 20 mA would be the most the whole Uno can supply, so use 330 Ω or more. Real ones have no plain mark for the anode side: if it stays dark, turn it round.",
     },
   },
 ];

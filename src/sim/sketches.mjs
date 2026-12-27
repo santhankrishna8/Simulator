@@ -745,4 +745,25 @@ void loop() {
   show(2, 600);
 }
 `,
+
+  levelmeter: `// Bar graph: ten LEDs show how far the knob is turned.
+const int FIRST = 2;      // the LEDs are on pins 2 to 11
+const int COUNT = 10;
+
+void setup() {
+  for (int i = 0; i < COUNT; i++) {
+    pinMode(FIRST + i, OUTPUT);
+  }
+}
+
+void loop() {
+  int knob = analogRead(A0);                    // 0 to 1023
+  int level = map(knob, 0, 1010, 0, COUNT);     // how many LEDs to light: 0 to 10
+
+  for (int i = 0; i < COUNT; i++) {
+    digitalWrite(FIRST + i, i < level);         // on below the level, off above it
+  }
+  delay(20);
+}
+`,
 };

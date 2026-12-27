@@ -6,6 +6,7 @@ const BLACK = "#1d1f22";
 const YELLOW = "#e8b10e";
 const ORANGE = "#e8742a";
 const BLUE = "#2f6fd6";
+const PURPLE = "#8a4fc2";
 const GREEN2 = "#2f9e44";
 const GREEN = "#2f9e44";
 
@@ -441,6 +442,23 @@ function deviceExamples(): Example[] {
       w(pin("mx", "din"), U("d11"), YELLOW), w(pin("mx", "cs"), U("d10"), GREEN2), w(pin("mx", "clk"), U("d13"), BLUE),
     ],
   );
+  const barColors = [RED, ORANGE, YELLOW, GREEN2, BLUE];
+  const bars = Array.from({ length: 10 }, (_, i) => i);
+  const levelmeter = make(
+    "levelmeter", "Level meter",
+    "Ten LEDs in a row show how far the knob is turned.",
+    [
+      board(), uno(), p("bar", "bargraph", 13, 11, { color: "green" }), p("pot1", "pot", 4, 28, { ohms: 10000, t: 0.6 }),
+      // Column 18 has no rail hole below it, so that segment's resistor sits at column 23.
+      ...bars.map((i) => p(`r${i + 1}`, "resistor", i === 5 ? 23 : 13 + i, 14, { ohms: 330 }, 1)),
+    ],
+    [
+      w(U("gnd2"), hole(1, 18), BLACK),
+      w(pin("pot1", "a"), U("gnd3"), BLACK), w(pin("pot1", "b"), U("5v"), RED), w(pin("pot1", "w"), U("a0"), PURPLE),
+      ...bars.map((i) => w(U(`d${i + 2}`), hole(13 + i, 4 + (i % 2)), barColors[i % 5])),
+      w(hole(18, 13), hole(23, 12), BLACK),
+    ],
+  );
 
-  return [rgb, sevenseg, servo, servoKnob, ultrasonic, lcdhello, pwmscope, plotter, i2cscan, oledhello, weather, rainbow, codelock, shiftcount, clock, stepturn, motorknob, matrixicons];
+  return [rgb, sevenseg, servo, servoKnob, ultrasonic, lcdhello, pwmscope, plotter, i2cscan, oledhello, weather, rainbow, codelock, shiftcount, clock, stepturn, motorknob, matrixicons, levelmeter];
 }

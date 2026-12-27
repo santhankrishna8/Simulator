@@ -380,6 +380,17 @@ export function compile(doc: Doc, rt: Runtime): Compiled {
         }
         break;
       }
+      case "bargraph": {
+        const { vf } = LED_COLORS[String(p.props.color)] ?? LED_COLORS.red;
+        for (let n = 1; n <= 10; n++) {
+          if (rt.burned.has(`${id}:${n}`)) continue;
+          const nvt = 2 * VT;
+          const mid = extra();
+          elems.push({ k: "D", a: N(id, `a${n}`), b: mid, is: satCurrent(vf, 0.02, nvt, 4), nvt, part: id, tag: String(n) });
+          elems.push({ k: "R", a: mid, b: N(id, `k${n}`), r: 4, part: id, tag: "series" });
+        }
+        break;
+      }
       case "relay": {
         const mid = extra();
         elems.push({ k: "R", a: N(id, "coila"), b: mid, r: 70, part: id });

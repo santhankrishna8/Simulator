@@ -1,7 +1,9 @@
 "use client";
 
 /** Drawings of the output parts whose devices are in sim/outputs.ts. 10 units are 0.1 inch. */
+import { LED_COLORS } from "@/sim/catalog";
 import type { PartLive } from "@/sim/engine";
+import type { Part } from "@/sim/model";
 
 const MONO = "var(--font-mono)";
 
@@ -146,6 +148,32 @@ export function MatrixGfx({ live }: { live?: PartLive }) {
           </g>
         );
       }))}
+    </g>
+  );
+}
+
+export function BarGraphGfx({ part, live }: { part: Part; live?: PartLive }) {
+  const spec = LED_COLORS[String(part.props.color)] ?? LED_COLORS.red;
+  return (
+    <g>
+      {Array.from({ length: 10 }, (_, i) => (
+        <g key={i}>
+          <rect x={i * 10 - 1.5} y={-31} width={3} height={5} fill="url(#g-metal-h)" />
+          <rect x={i * 10 - 1.5} y={-4} width={3} height={5} fill="url(#g-metal-h)" />
+        </g>
+      ))}
+      <rect x={-6} y={-27} width={102} height={24} rx={1.5} fill="#26282b" />
+      <rect x={-6} y={-27} width={102} height={24} rx={1.5} fill="url(#g-shade-v)" opacity={0.3} />
+      {Array.from({ length: 10 }, (_, i) => {
+        const v = live?.channels?.[String(i + 1)] ?? 0;
+        return (
+          <g key={i}>
+            {v > 0.03 && <rect x={i * 10 - 5.6} y={-26.6} width={11.2} height={23.2} rx={3} fill={spec.lit} opacity={v * 0.3} />}
+            <rect x={i * 10 - 3.4} y={-23} width={6.8} height={16} rx={0.8} fill={spec.body} opacity={0.35} />
+            {v > 0.03 && <rect x={i * 10 - 3.4} y={-23} width={6.8} height={16} rx={0.8} fill={spec.lit} opacity={0.35 + v * 0.65} />}
+          </g>
+        );
+      })}
     </g>
   );
 }

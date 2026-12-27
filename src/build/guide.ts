@@ -71,6 +71,7 @@ const REAL: Partial<Record<PartType, (p: Part) => { name: string; note?: string 
   stepper: () => ({ name: "28BYJ-48 stepper motor, 5 V, with ULN2003 driver board", note: "sold as a pair; the motor's plug fits the board one way round" }),
   l293d: () => ({ name: "L293D motor driver", note: "16-pin DIP; the notch marks the end with pins 1 and 16. The version with a D has the protection diodes built in" }),
   matrix8x8: () => ({ name: "MAX7219 8×8 LED matrix module", note: "with input pins VCC, GND, DIN, CS, CLK; DOUT is on the opposite edge" }),
+  bargraph: (p) => ({ name: `10-segment LED bar graph, ${String(p.props.color)}`, note: "20-pin DIP; the side with the printed part number is normally the anodes" }),
   scope: () => ({ name: "Oscilloscope", note: "a bench instrument for checking signals, not a part of the circuit" }),
 };
 
@@ -132,7 +133,7 @@ export function buildGuide(doc: Doc): Guide {
   // Safety and sense checks that follow from what is actually on the bench.
   const has = (t: PartType) => parts.some((p) => p.type === t);
   const checks: string[] = [];
-  if (has("led") || has("rgbled") || has("sevenseg")) checks.push("Every LED needs a resistor in series with it. Without one it burns out within seconds. Check the long leg (anode) faces the + side.");
+  if (has("led") || has("rgbled") || has("sevenseg") || has("bargraph")) checks.push("Every LED needs a resistor in series with it. Without one it burns out within seconds. Check the long leg (anode) faces the + side.");
   if (has("capacitor")) checks.push("Electrolytic capacitors are polarised: the striped leg goes to the negative side. Backwards, they can heat up and burst.");
   if (has("relay") && !has("diode")) checks.push("Add a diode across the relay coil (stripe toward +). Without it, switching the coil off makes a voltage spike that can destroy the transistor driving it.");
   if (has("relay")) checks.push("A relay can switch mains voltage, but do not. Keep this project to low voltage unless you are properly trained.");
@@ -144,6 +145,7 @@ export function buildGuide(doc: Doc): Guide {
   if (has("stepper")) checks.push("Plug the stepper motor into its driver board, and leave the board's jumper on. If the motor only hums, check IN1 to IN4 against the sketch: the Stepper library takes them in the order IN1, IN3, IN2, IN4.");
   if (has("l293d")) checks.push("Join all the grounds: the motor battery's −, the L293D's GND pins and the Arduino's GND. Keep the motor supply (VCC2) separate from the Arduino's 5V. The chip gets warm in use, which is normal; if it is too hot to touch, disconnect the battery.");
   if (has("matrix8x8")) checks.push("Wire the LED matrix's input side (DIN, not DOUT). If the picture comes out turned or mirrored, your module's LEDs are wired in another order: turn the module, or swap rows and bits in the sketch.");
+  if (has("bargraph")) checks.push("If the bar graph stays dark, turn it round: its two sides look almost the same, and LEDs only light one way.");
   if (parts.some((p) => p.type in BATTERIES)) checks.push("Connect the battery last, after you have checked everything else. Never join the two battery leads directly: that is a short circuit and the battery will get hot.");
   if (onBoard && doc.wires.some((w) => onBoard(w.a) && onBoard(w.b))) checks.push("Press each wire and part firmly into its hole. A loose lead is the most common reason a circuit does not work.");
   checks.push("Before you power it on, compare every wire with this list, one at a time, and tick it off.");

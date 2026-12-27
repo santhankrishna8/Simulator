@@ -603,7 +603,7 @@ export class Engine {
         if (e.k === "C") this.capV.set(id, state.vc[idx]);
         if (e.k === "D") this.diodeV.set(`${id}:${e.tag ?? ""}`, state.vd[idx]);
 
-        if (e.k === "D" && e.tag && (part.type === "rgbled" || part.type === "sevenseg" || part.type === "lcd1602")) {
+        if (e.k === "D" && e.tag && (part.type === "rgbled" || part.type === "sevenseg" || part.type === "bargraph" || part.type === "lcd1602")) {
           const ch = chanSum.get(id) ?? {};
           ch[e.tag] = (ch[e.tag] ?? 0) + i;
           chanSum.set(id, ch);
@@ -1029,8 +1029,9 @@ export class Engine {
           break;
         }
         case "rgbled":
+        case "bargraph":
         case "sevenseg": {
-          const names = part.type === "rgbled" ? ["r", "g", "b"] : ["a", "b", "c", "d", "e", "f", "g", "dp"];
+          const names = part.type === "rgbled" ? ["r", "g", "b"] : part.type === "bargraph" ? ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"] : ["a", "b", "c", "d", "e", "f", "g", "dp"];
           const sums = chanSum.get(id) ?? {};
           const channels: Record<string, number> = {};
           let total = 0;
@@ -1046,17 +1047,25 @@ export class Engine {
                 id: `chhot-${id}-${ch}`, level: "warn", part: id,
                 title: `${part.type === "rgbled" ? ({ r: "Red", g: "Green", b: "Blue" } as Record<string, string>)[ch] : `Segment ${ch.toUpperCase()}`} is over its limit`,
                 why: `${formatSI(cur, "A")} is flowing; each LED here is rated for about 20 mA.`,
-                fix: "Increase that colour's series resistor.",
+                fix: part.type === "bargraph" ? "Increase that segment's series resistor." : "Increase that colour's series resistor.",
               });
             }
           }
           parts[id] = { v: 0, i: total, p: 0, channels, burned: dead.length > 0 };
+          if (part.type === "bargraph" && names.some((n) => nv(id, `k${n}`) - nv(id, `a${n}`) > 1)) {
+            warnings.push({
+              id: `barrev-${id}`, level: "info", part: id,
+              title: "The bar graph is in backwards",
+              why: "The voltage is pushing from cathode to anode, and an LED only conducts the other way. The two sides look the same on a real one, so this is easily done.",
+              fix: "Turn the bar graph round so the anodes face the pins that light them.",
+            });
+          }
           if (dead.length) {
             warnings.push({
               id: `chburn-${id}`, level: "danger", part: id,
-              title: `${part.type === "rgbled" ? "RGB LED" : "Display"}: ${dead.join(", ")} burnt out`,
+              title: `${part.type === "rgbled" ? "RGB LED" : part.type === "bargraph" ? "Bar graph segment" : "Display"}: ${dead.join(", ")} burnt out`,
               why: "Too much current flowed through it. Each colour or segment is a separate LED and needs its own series resistor.",
-              fix: "Fit a new part and add a 220 Ω to 330 Ω resistor in series with every anode.",
+              fix: `Fit a new part and add a 220 Ω to 330 Ω resistor in series with every ${part.type === "bargraph" ? "segment" : "anode"}.`,
             });
           }
           break;
