@@ -805,3 +805,18 @@ input[type="range"] { width: 100%; accent-color: var(--accent); height: 28px; ma
 .canvas:focus-visible { outline-offset: -2px; border-radius: 0; }
 .select-box { fill: rgba(13, 116, 128, 0.08); stroke: var(--accent); stroke-width: 1; vector-effect: non-scaling-stroke; pointer-events: none; }
 .key-spot { fill: none; stroke: var(--danger); stroke-width: 2; vector-effect: non-scaling-stroke; }
+
+/* ---------- the top bar on a phone ---------- */
+
+.tight-icon { display: none; }
+@media (max-width: 560px) {
+  .brand > svg { display: none; }
+  .tight-icon { display: block; }
+  .tight-text { display: none; }
+  .topbar { gap: 4px; padding: 0 8px; }
+  .topbar .btn.is-ghost, .run .btn:not(.run-btn) { padding: 0 8px; }
+  .run, .tools { gap: 3px; }
+  .tools .btn.lessons-btn, .tools .btn.tutor-btn, .tools .btn.share-btn, .project-btn { padding: 0 7px; }
+  .topbar .btn.is-ghost, .run .btn:not(.run-btn) { padding: 0 6px; }
+  .run .run-btn { padding: 0 10px; }
+}

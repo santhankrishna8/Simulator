@@ -211,8 +211,8 @@ export default function Workbench() {
             <span className="label">Share</span>
           </button>
           <span className="sep" />
-          <button type="button" className="btn is-ghost" onClick={undo} disabled={!canUndo} title="Undo (Ctrl+Z)">Undo</button>
-          <button type="button" className="btn is-ghost" onClick={redo} disabled={!canRedo} title="Redo (Ctrl+Shift+Z)">Redo</button>
+          <button type="button" className="btn is-ghost" onClick={undo} disabled={!canUndo} title="Undo (Ctrl+Z)" aria-label="Undo"><svg className="tight-icon" viewBox="0 0 16 16" width="16" height="16" aria-hidden><path d="M6 3L2.5 6.5 6 10M3 6.5h6.5a4 4 0 0 1 0 7.5H7" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" /></svg><span className="tight-text">Undo</span></button>
+          <button type="button" className="btn is-ghost" onClick={redo} disabled={!canRedo} title="Redo (Ctrl+Shift+Z)" aria-label="Redo"><svg className="tight-icon" viewBox="0 0 16 16" width="16" height="16" aria-hidden><path d="M10 3l3.5 3.5L10 10M13 6.5H6.5a4 4 0 0 0 0 7.5H9" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" /></svg><span className="tight-text">Redo</span></button>
           <span className="sep" />
           <button type="button" className="btn is-ghost toggle" aria-pressed={showFlow} onClick={() => set({ showFlow: !showFlow })}>
             <i /> Current flow
@@ -229,8 +229,8 @@ export default function Workbench() {
         <div className="run">
           <Clock />
           {hasSnapshot && (
-            <button type="button" className="btn" onClick={() => { resetSim(); }}>
-              Reset
+            <button type="button" className="btn" onClick={resetSim} aria-label="Reset">
+              <svg className="tight-icon" viewBox="0 0 16 16" width="16" height="16" aria-hidden><path d="M3 8a5 5 0 1 0 1.6-3.7M4.3 1.8v2.9h2.9" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" /></svg><span className="tight-text">Reset</span>
             </button>
           )}
           <button type="button" className={`btn is-primary run-btn${running ? " is-running" : ""}`} onClick={() => void toggleRun()} disabled={building}>

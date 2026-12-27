@@ -1,6 +1,6 @@
 # Compile service
 
-Turns an Arduino sketch into a `.hex` file for the Uno. It calls `avr-gcc` directly with the official Arduino AVR core (1.8.6) and the Wire, SPI, EEPROM, SoftwareSerial, Servo, LiquidCrystal and Adafruit SSD1306 (with Adafruit GFX and BusIO) libraries. The core and libraries are prebuilt once, so a typical sketch compiles in well under a second.
+Turns an Arduino sketch into a `.hex` file for the Uno. It calls `avr-gcc` directly with the official Arduino AVR core (1.8.6) and the Wire, SPI, EEPROM, SoftwareSerial, Servo, LiquidCrystal, Keypad, RTClib, and Adafruit SSD1306, NeoPixel and DHT libraries (with the Adafruit libraries those need). The core and libraries are prebuilt once, so a typical sketch compiles in well under a second.
 
 The Next.js app calls it through `/api/compile`. Vercel cannot run `avr-gcc`, so this runs as its own small container.
 
@@ -32,4 +32,11 @@ Set `COMPILE_TOKEN` on the service to a long random string, and set the same val
 
 ## Safety
 
-Sketches are untrusted input. The service rejects `#include` of anything but a plain `<Library.h>`, rejects `.incbin` and `.include`, caps source size, kills compiles after 25 seconds, and queues at most two compiles at a time. These checks are a first layer: the container is the real boundary, so run it as a non-root user with no secrets and no access to your other services (the Dockerfile already uses the `node` user).
+Sketches are untrusted input, and a C compiler will happily read files if asked. Several layers stop that:
+
+- Every file the compiler opens for a sketch is listed first (`avr-gcc -M`), and the sketch is refused if any is outside the Arduino and compiler folders.
+- The assembly made from the sketch is checked for directives that read files (`.incbin`, `.include` and ways to disguise them) before it is assembled.
+- When the service is started as root, as in the Dockerfile, every compiler process runs as `nobody` (`COMPILER_UID`, default 65534), so it cannot read the service's token or environment. On a host that forbids root, set `USER ubuntu` in the Dockerfile; the other layers still apply.
+- Source size, log size and compile time (25 seconds) are capped, and at most two compiles run at once.
+
+The container is still the outer boundary: give it no other secrets and no access to your other services. The app's `/api/compile` also limits each visitor to 60 uploads in 10 minutes.

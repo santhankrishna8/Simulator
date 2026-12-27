@@ -380,7 +380,7 @@ function deviceExamples(): Example[] {
   const codelock = make(
     "codelock", "Keypad code lock",
     "Press 1, 2, 3, 4 and then #. The L LED on the board lights when the code is right.",
-    [uno(-30, 2), p("pad", "keypad", 14, 26)],
+    [uno(-30, 2), p("pad", "keypad", 14, 3)],
     ["r1", "r2", "r3", "r4", "c1", "c2", "c3", "c4"].map((id, i) => w(pin("pad", id), U(`d${9 - i}`), padColors[i])),
   );
   const shiftcount = make(

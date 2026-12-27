@@ -37,6 +37,23 @@ These devices need exact timing, which the circuit solver's 0.2 ms steps cannot 
 - An **SSD1306 OLED** (128×64): the controller's three addressing modes, commands that arrive in separate transactions, orientation, contrast, invert, and the charge pump (a sketch that starts it with the wrong voltage option leaves the screen dark, as on a real module). It is drawn from the actual framebuffer, so whatever your sketch draws is what you see.
 - The compile service builds the Adafruit GFX, SSD1306 and BusIO libraries, so real OLED sketches compile unchanged. An I²C scanner example, an OLED example, and two lessons use them.
 
+**More parts for sketches**
+
+Each runs the real Arduino library, unchanged, with the timing the real part needs:
+
+- **DHT11** temperature and humidity sensor: 40 bits over one shared wire, with both values on sliders.
+- **Light strip** of eight WS2812 ("NeoPixel") lights, with the current they draw.
+- **4×4 keypad**, pressed with the mouse or, when selected, typed on your keyboard.
+- **74HC595 shift register**, which can be chained, and warns above its 70 mA limit.
+- **DS3231 real-time clock** on the I²C bus, set to your computer's time or never set.
+
+**Projects and editing**
+
+- **Projects**: as many benches as you like, saved in the browser as you work. Opening an example, a lesson or a shared link starts a new project, so it never replaces your work.
+- **Groups**: shift-click or shift-drag to select several parts, then move, copy, paste, duplicate (Ctrl+C, V, D) or delete them together.
+- **Keyboard**: arrow keys move a cursor or the selected parts, N and P jump between pins, and Enter starts or finishes a wire. What is under the cursor is announced to screen readers.
+- **Undo** covers a lesson's "Show me" completely, including the sketch it replaced.
+
 **Phase 4: guided lessons**
 
 - **Seventeen lessons** in two tracks. Circuits: light an LED, voltage and the multimeter, control it with a button, capacitors and time, switch a load with a transistor, measure temperature with a sensor. Arduino: blink, read a button, read a knob, move a servo, write to an LCD, measure distance with sound, see a signal with the oscilloscope, find devices on the I²C bus, draw on an OLED, mix colours with an RGB LED, count on a 7-segment display. Each is a short series of steps.
@@ -66,7 +83,7 @@ To turn it on, add `OPENAI_API_KEY` in Vercel's environment variables (and optio
 - **Share** makes a link holding your bench and sketch (compressed into the URL, so nothing is stored on a server), or a project file. Anything opened from outside is validated and needs your confirmation first.
 - **Build guide**: a printable shopping list with real part names and resistor colour bands, tick-box placement and wiring in breadboard coordinates, the sketch, and safety checks.
 
-Planned next: more I²C devices (a temperature sensor, a real-time clock), and ESP32/IoT.
+Not built: ESP32 and IoT. That needs a different processor emulated in the browser, with Wi-Fi, and is a project of its own.
 
 ## Run it
 
@@ -96,6 +113,12 @@ npm test
 npm run lint
 ```
 
+```bash
+npm run build && npm run test:e2e
+```
+
+The last one drives the built app in a real browser (`npx playwright install chromium` once, first). Tests that compile sketches need the Arduino toolchain in `/opt/arduino` or `ARDUINO_ROOT`, and are skipped without it. GitHub Actions runs everything on each push, toolchain included, and also builds the compile service's container and compiles a sketch in it.
+
 ## Layout
 
 | Path | What it holds |
@@ -111,6 +134,8 @@ npm run lint
 | `compile-service/` | Turns sketches into hex files (runs in Docker, not on Vercel) |
 | `src/app/api/compile/` | Validates requests and forwards them to the compile service |
 | `src/sim/catalog.ts` | Part definitions, pins and learning text |
+| `src/projects.ts`, `src/edit.ts` | Saved projects; copying and moving groups of parts |
+| `e2e/` | Browser tests |
 | `src/components/` | Canvas, part drawings, parts drawer, inspector |
 
 ## Deploy
@@ -120,9 +145,12 @@ The app deploys to Vercel as-is. Add `COMPILE_SERVICE_URL` and `COMPILE_SERVICE_
 ## Known limits
 
 - The circuit is solved every 0.2 ms of simulated time, so very fast bit-banged signals (faster than a few kHz) are not resolved.
-- A pin held in a PWM pattern is averaged over a display frame, so LED brightness is right but you cannot see individual pulses yet. An oscilloscope is planned.
-- Emulating the chip costs roughly 0.6 to 0.9 s of CPU per simulated second (measured in a cloud sandbox; a typical laptop should be faster). On a device that cannot keep up the simulation falls behind real time and the clock shows the percentage of real speed.
+- A pin held in a PWM pattern is averaged over a display frame, so LED brightness is right but you cannot see individual pulses on it. Use the oscilloscope for that.
+- Emulating the chip costs roughly 0.8 to 1.0 s of CPU per simulated second with the example circuits (measured in a cloud sandbox; a typical laptop should be faster). On a device that cannot keep up the simulation falls behind real time and the clock shows the percentage of real speed.
 - The oscilloscope samples at 10 kHz, so it shows signals up to a few kilohertz. PWM edges are placed to the nearest 0.1 ms.
 - A device's input is matched to the Uno pin that drives it through wires, breadboard strips and a series resistor of up to 1 kΩ. Through anything else (a transistor, a larger resistor) it is read as a voltage, which is too coarse for fast signals.
+- A bench runs one Arduino. EEPROM contents last until the page is reloaded or a different project is opened.
+- The DS3231's alarms and square-wave output are not simulated.
+- Projects live in one browser. Clearing its site data deletes them, so download a project file for anything that matters.
 - A relay coil that loses its current path is treated as a destructive voltage spike: the exact voltage is not computed.
-- Libraries available to sketches: Wire, SPI, EEPROM, SoftwareSerial, Servo, LiquidCrystal, and Adafruit GFX, SSD1306 and BusIO. I²C devices work (the OLED); SPI compiles but no SPI devices exist yet. Only one I²C device model exists so far, and the I²C lines are not visible on the oscilloscope.
+- Libraries available to sketches: Wire, SPI, EEPROM, SoftwareSerial, Servo, LiquidCrystal, Keypad, RTClib, and Adafruit GFX, SSD1306, NeoPixel, DHT and BusIO. The I²C devices are the OLED and the clock; SPI compiles but no SPI devices exist yet. The I²C lines are not visible on the oscilloscope.

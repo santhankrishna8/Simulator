@@ -400,7 +400,7 @@ export const useStore = create<State>((set, get) => {
     const lesson = meta.lesson && lessonById(meta.lesson.id) ? meta.lesson : null;
     set({
       project: meta, past: [], future: [], projectsOpen: false, lesson, stepResult: null, stepComplete: false, hintOpen: false,
-      fitTick: get().fitTick + 1,
+      fitTick: get().fitTick + 1, ...(data.doc.parts.some((p) => p.type === "uno") ? { dockOpen: true, dockTab: "code" as const } : {}),
     });
     shelf.current = id;
     get().evaluateLesson();
@@ -691,6 +691,7 @@ export const useStore = create<State>((set, get) => {
     const id = [shelf.current, ...list.map((p) => p.id)].find((x) => x && list.some((p) => p.id === x) && shelf.read(x));
     if (id) {
       get().openProject(id);
+      set({ dockOpen: false });
       return;
     }
     // First visit, or the first since there was only one bench.

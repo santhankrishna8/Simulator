@@ -24,7 +24,7 @@ const features = [
   },
   {
     title: "Parts and instruments",
-    body: "Resistors, LEDs, an RGB LED, a 7-segment display, buttons, a potentiometer, a light sensor, a temperature sensor (TMP36), a transistor, a relay, a motor, a servo, an ultrasonic sensor, a 16×2 LCD and a 128×64 OLED. Measure with a multimeter, an oscilloscope, a serial monitor and a plotter.",
+    body: "Resistors, LEDs, an RGB LED, a 7-segment display, buttons, a potentiometer, a light sensor, a temperature sensor (TMP36), a transistor, a relay, a motor, a servo, an ultrasonic sensor, a humidity sensor, a keypad, a shift register, a real-time clock, an addressable light strip, a 16×2 LCD and a 128×64 OLED. Measure with a multimeter, an oscilloscope, a serial monitor and a plotter.",
   },
 ];
 
