@@ -1,14 +1,17 @@
 "use client";
 
 import { useState } from "react";
+import { challengeById } from "@/challenges";
 import { LESSONS, lessonById } from "@/lessons";
 import InputControls from "./InputControls";
+import ChallengeCard from "./ChallengeCard";
 import LessonCard from "./LessonCard";
 import { BATTERIES, CATALOG, LED_COLORS, formatSI, parseSI, type PropDef } from "@/sim/catalog";
 import type { Warning } from "@/sim/engine";
 import { EXAMPLES, type Example } from "@/sim/examples";
 import { WIRE_COLORS, ldrOhms, type Part } from "@/sim/model";
 import { selectedParts, useStore } from "@/store";
+import { ThemePicker } from "./Theme";
 
 const OHM_CHIPS = [100, 220, 470, 1000, 10000, 100000];
 const FARAD_CHIPS = [1e-6, 1e-5, 1e-4, 1e-3];
@@ -354,7 +357,10 @@ function LearnTeaser() {
         <b>{target.title}</b>
         <span>{started ? `Step ${resume + 1} of ${target.steps.length}` : target.summary}</span>
       </button>
-      <button type="button" className="link" onClick={() => open(true)}>All lessons</button>
+      <div className="teaser-links">
+        <button type="button" className="link" onClick={() => open(true, "lessons")}>All lessons</button>
+        <button type="button" className="link" onClick={() => open(true, "challenges")}>Challenges</button>
+      </div>
     </section>
   );
 }
@@ -390,6 +396,7 @@ function Overview() {
           <p>Shift-drag to select several parts. Copy, paste and duplicate with <kbd>Ctrl</kbd> <kbd>C</kbd>, <kbd>V</kbd> and <kbd>D</kbd>.</p>
           <p>By keyboard: focus the bench, move with the arrow keys, jump between pins with <kbd>N</kbd> and <kbd>P</kbd>, and press <kbd>Enter</kbd> to start or finish a wire.</p>
         </section>
+        <ThemePicker />
       </div>
     </>
   );
@@ -400,9 +407,10 @@ export default function Inspector() {
   const part = useStore((s) => (selection?.kind === "part" ? s.doc.parts.find((p) => p.id === selection.id) : undefined));
   const count = useStore((s) => selectedParts(s).length);
   const lessonOn = useStore((s) => !!s.lesson && !!lessonById(s.lesson.id));
+  const challenge = useStore((s) => (s.lesson && challengeById(s.lesson.id) ? s.lesson.id : null));
   return (
     <aside className={`inspector${lessonOn ? " has-lesson" : ""}`} aria-label="Inspector">
-      {lessonOn && <LessonCard />}
+      {challenge ? <ChallengeCard key={challenge} id={challenge} /> : lessonOn && <LessonCard />}
       <div className="inspector-main">
         {count > 1 ? <GroupPanel count={count} /> : part ? <PartPanel key={part.id} part={part} /> : selection?.kind === "wire" ? <WirePanel id={selection.id} /> : <Overview />}
       </div>

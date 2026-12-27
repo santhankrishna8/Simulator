@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { lessonById } from "@/lessons";
+import { useOffline } from "@/offline/net";
 import { useStore } from "@/store";
 import Rich from "./Rich";
 
@@ -23,11 +24,19 @@ export default function Tutor() {
   const warned = useStore((s) => !!s.snapshot?.warnings.some((w) => w.level !== "info"));
   const hasBoard = useStore((s) => s.doc.parts.some((p) => p.type === "uno"));
   const parts = useStore((s) => s.doc.parts.length);
+  const offline = useOffline();
   const { openTutor, askTutor, stopTutor, clearTutor } = useStore.getState();
   const [text, setText] = useState("");
   const log = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const stick = useRef(true);
+
+  // Opened without a connection: find out whether the tutor is switched on once there is one.
+  const wasOffline = useRef(false);
+  useEffect(() => {
+    if (wasOffline.current && !offline && open && configured === null) openTutor(true);
+    wasOffline.current = offline;
+  }, [open, offline, configured, openTutor]);
 
   useEffect(() => {
     if (open) input.current?.focus();
@@ -41,7 +50,7 @@ export default function Tutor() {
   if (!open) return null;
   const def = lesson && lessonById(lesson.id);
   const inLesson = !!def && lesson!.step < def.steps.length;
-  const off = configured === false;
+  const off = configured === false || offline;
 
   const send = (q: string) => {
     if (!q.trim() || busy || off) return;
@@ -55,7 +64,7 @@ export default function Tutor() {
       <header>
         <div>
           <h2>Tutor</h2>
-          <p>{inLesson ? `Sees your bench and step ${lesson!.step + 1} of “${def!.title}”` : parts ? "Sees your bench: parts, wiring, readings and code" : "Ask anything about electronics or Arduino"}</p>
+          <p>{inLesson ? `Sees your bench and ${def!.steps.length > 1 ? `step ${lesson!.step + 1} of ` : ""}“${def!.title}”` : parts ? "Sees your bench: parts, wiring, readings and code" : "Ask anything about electronics or Arduino"}</p>
         </div>
         <div className="row">
           {messages.length > 0 && <button type="button" className="btn is-ghost" onClick={clearTutor}>Clear</button>}
@@ -74,7 +83,13 @@ export default function Tutor() {
           stick.current = el.scrollTop + el.clientHeight >= el.scrollHeight - 30;
         }}
       >
-        {off && (
+        {offline && (
+          <div className="tutor-note">
+            <b>You are offline.</b>
+            <span>The tutor needs a connection, and will be here when you are back. The bench, the lessons and their hints work without one.</span>
+          </div>
+        )}
+        {off && !offline && (
           <div className="tutor-note">
             <b>The tutor is not switched on for this site yet.</b>
             <span>Whoever runs the site needs to add an OpenAI key (the OPENAI_API_KEY setting). Everything else works without it.</span>
@@ -110,7 +125,7 @@ export default function Tutor() {
           rows={2}
           maxLength={1500}
           disabled={off}
-          placeholder={off ? "The tutor is not switched on" : "Ask a question"}
+          placeholder={offline ? "The tutor needs a connection" : off ? "The tutor is not switched on" : "Ask a question"}
           aria-label="Your question"
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {

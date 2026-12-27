@@ -62,7 +62,7 @@ function ShareDialog() {
   const picture = (kind: PictureKind) => {
     const svg = ref.current?.querySelector<SVGSVGElement>(".share-bench svg");
     const { name } = useStore.getState().project;
-    if (svg) void savePicture(standalone(svg, name, "#e6ebee"), `${fileName(name)}-bench`, kind).catch(() => say("The picture could not be saved. Try the other format."));
+    if (svg) void savePicture(standalone(svg, name, "var(--mat)"), `${fileName(name)}-bench`, kind).catch(() => say("The picture could not be saved. Try the other format."));
   };
 
   const pick = async (file: File | undefined) => {

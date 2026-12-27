@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { ThemePicker } from "@/components/Theme";
 import Hero from "./Hero";
 import s from "./start.module.css";
 
@@ -153,7 +154,7 @@ export default function StartPage() {
       </main>
 
       <footer className={s.footer}>
-        <div className={s.wrap}>Simulator runs entirely in your browser.</div>
+        <div className={`${s.wrap} ${s.footRow}`}>Simulator runs entirely in your browser. <ThemePicker /></div>
       </footer>
     </div>
   );

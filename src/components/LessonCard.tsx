@@ -7,7 +7,7 @@ import { buildNets } from "@/lessons/nets";
 import { useStore } from "@/store";
 import Rich from "./Rich";
 
-function Tick({ on }: { on: boolean }) {
+export function Tick({ on }: { on: boolean }) {
   return (
     <span className={`tick${on ? " is-on" : ""}`} aria-hidden>
       {on && (
@@ -79,7 +79,7 @@ export default function LessonCard() {
           <ul className="takeaways">{lesson.takeaways.map((t) => <li key={t}>{t}</li>)}</ul>
           <div className="lesson-actions">
             {next && <button type="button" className="btn is-primary" onClick={() => startLesson(next.id)}>Next: {next.title}</button>}
-            <button type="button" className="btn" onClick={() => openLibrary(true)}>All lessons</button>
+            <button type="button" className="btn" onClick={() => openLibrary(true, "lessons")}>All lessons</button>
             <button type="button" className="btn is-ghost" onClick={() => lessonGo(0)}>Review the steps</button>
           </div>
         </div>

@@ -2,6 +2,8 @@ import type { Metadata, Viewport } from "next";
 import "@fontsource-variable/host-grotesk";
 import "@fontsource-variable/jetbrains-mono";
 import "./globals.css";
+import AppUpdates from "@/components/AppUpdates";
+import { ThemeSync } from "@/components/Theme";
 
 export const metadata: Metadata = {
   title: "Simulator: an electronics bench in your browser",
@@ -26,13 +28,26 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  themeColor: "#f7f9fa",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#f7f9fa" },
+    { media: "(prefers-color-scheme: dark)", color: "#12191d" },
+  ],
 };
+
+/** Runs before the first paint, so the page never shows in the wrong colours. Same rules as src/theme.ts. */
+const themeScript = `(function(){var c=null;try{c=localStorage.getItem("simulator.theme.v1")}catch(e){}document.documentElement.dataset.theme=c==="light"||c==="dark"?c:matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"})()`;
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en">
-      <body>{children}</body>
+    <html lang="en" data-theme="light" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
+      </head>
+      <body>
+        {children}
+        <ThemeSync />
+        <AppUpdates />
+      </body>
     </html>
   );
 }

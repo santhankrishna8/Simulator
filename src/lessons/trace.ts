@@ -22,15 +22,15 @@ function blend(a: FramePart, b: FramePart, share: number): FramePart {
  * ones arrive instead, so those are averaged into one of the usual length: the memory then covers
  * as much time, and a dimmed LED looks dim rather than flickering, exactly as at full speed.
  */
-export function addFrame(trace: Frame[], frame: Frame, since: number): Frame[] {
+export function addFrame(trace: Frame[], frame: Frame, since: number, max = MAX): Frame[] {
   const last = trace[trace.length - 1] as Open | undefined;
   // Holding or letting go of a button always starts a new frame, so neither gets smeared.
   if (last?.from !== undefined && last.t === since && last.pressed === frame.pressed && last.t - last.from < SPAN && frame.t - last.from < 2 * SPAN) {
     const share = (frame.t - last.t) / (frame.t - last.from);
     const parts: Frame["parts"] = {};
     for (const [id, p] of Object.entries(frame.parts)) parts[id] = last.parts[id] ? blend(last.parts[id], p, share) : p;
-    return [...trace.slice(0, -1), { ...frame, parts, from: last.from } as Open];
+    return [...trace.slice(0, -1), { ...frame, parts, amps: (last.amps ?? 0) * (1 - share) + (frame.amps ?? 0) * share, alarm: last.alarm || frame.alarm, from: last.from } as Open];
   }
   const short = frame.t > since && frame.t - since < SPAN * 0.7;
-  return [...trace.slice(-(MAX - 1)), short ? ({ ...frame, from: since } as Open) : frame];
+  return [...trace.slice(-(max - 1)), short ? ({ ...frame, from: since } as Open) : frame];
 }

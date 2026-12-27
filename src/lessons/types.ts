@@ -19,6 +19,7 @@ export interface FramePart {
   deg?: number;
   l?: boolean;
   burned?: boolean;
+  sounding?: boolean;
 }
 
 export interface Frame {
@@ -26,6 +27,15 @@ export interface Frame {
   /** Any push button is being held. */
   pressed: boolean;
   parts: Record<string, FramePart>;
+  /* The rest is for the challenges, which judge the whole of what happened. */
+  /** The bench at that moment, with its knobs and switches where they were. */
+  doc?: Doc;
+  /** Everything printed by then. */
+  serial?: string;
+  /** The most current through any Arduino pin, in amps. */
+  amps?: number;
+  /** Something was over its limit. */
+  alarm?: boolean;
 }
 
 /** Everything a goal can look at. */
@@ -63,11 +73,12 @@ export interface LessonState {
 export interface Demo {
   run(seconds: number): void;
   press(down: boolean): void;
-  setProp(type: PartType, key: string, value: number | string): void;
   /** Hold exactly these keys of the keypad down ("" lets go of them all). */
   holdKeys(keys: string): void;
   /** Take the wires off a part's pin. Returns a function that puts them back. */
   unplug(type: PartType, pin: string): () => void;
+  /** `nth` picks one when there are several of the type; the first is 0. */
+  setProp(type: PartType, key: string, value: number | string, nth?: number): void;
 }
 
 export interface Step {

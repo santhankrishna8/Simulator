@@ -46,7 +46,7 @@ const primary: CSSProperties = {
   borderRadius: 6,
   border: "1px solid var(--accent)",
   background: "var(--accent)",
-  color: "#fff",
+  color: "var(--on-accent)",
   fontFamily: "inherit",
   fontSize: 14,
   fontWeight: 500,

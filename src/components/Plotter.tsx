@@ -5,7 +5,7 @@ import { sketchFileName } from "@/sketch/file";
 import { readLine, toCsv } from "@/sketch/serial";
 import { SERIAL_LIMIT, useStore } from "@/store";
 
-const COLORS = ["#0d7480", "#c2410c", "#6d28d9", "#15803d", "#b91c1c", "#a16207"];
+const COLORS = [1, 2, 3, 4, 5, 6].map((n) => `var(--plot-${n})`);
 const W = 760;
 const H = 200;
 const POINTS = 400;
