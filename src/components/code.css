@@ -1,0 +1,64 @@
+/* ---------- the sketch editor's tools, hints and help ---------- */
+
+.code-tools { display: flex; align-items: center; gap: 2px; padding: 4px 10px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.code-tools button, .code-tools label {
+  border: 0; background: none; height: 28px; padding: 0 9px; border-radius: 6px; font-size: 13.5px; color: var(--ink-2);
+  display: inline-flex; align-items: center; cursor: pointer; white-space: nowrap;
+}
+.code-tools button:hover:not(:disabled), .code-tools label:hover { background: var(--sunk); color: var(--ink); }
+.code-tools button:disabled { opacity: 0.55; cursor: default; }
+.code-tools label input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.code-tools label:focus-within { outline: 2px solid var(--accent); outline-offset: 1px; }
+.code-size { display: inline-flex; }
+.code-tools .hint-count { margin-left: auto; font-weight: 500; }
+.code-tools .hint-count.has-hints { background: var(--warn-wash); color: var(--warn); }
+
+/* Keep a little of the sketch in sight whatever else is open, and never let the page itself scroll to it. */
+.dock-body .editor { min-height: 84px; }
+.bench { overflow: clip; }
+
+.hints { max-height: 40%; overflow-y: auto; border-top: 1px solid var(--line); background: var(--warn-wash); flex: 0 1 auto; }
+.hints li { display: grid; grid-template-columns: 68px 1fr; gap: 10px; padding: 7px 14px; font-size: 14px; align-items: baseline; }
+.hints li + li { border-top: 1px solid rgba(138, 90, 0, 0.16); }
+.hints b, .hints button { font-family: var(--font-mono); font-size: 13px; font-weight: 500; color: var(--warn); text-align: left; }
+.hints button { border: 0; background: none; padding: 0; text-decoration: underline; text-underline-offset: 3px; }
+
+.editor .cm-lintRange.code-hint { background: none; text-decoration: underline wavy #c9973a 1px; text-underline-offset: 4px; }
+
+.editor .cm-lint-marker-info { content: none; width: 9px; height: 9px; margin: 0.4em 0 0 0.2em; border-radius: 50%; background: #c9973a; }
+
+.code-help { padding: 8px 11px; max-width: min(400px, 86vw); font-size: 14px; line-height: 1.4; font-family: var(--font-sans); white-space: normal; }
+.code-help code { font-family: var(--font-mono); font-size: 13px; color: var(--accent-ink); overflow-wrap: anywhere; }
+.code-help p { margin-top: 5px; }
+.code-help dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; margin-top: 7px; font-size: 13px; }
+.code-help dt { font-family: var(--font-mono); color: var(--ink-2); }
+.code-help small { display: block; margin-top: 6px; color: var(--ink-3); font-size: 12.5px; }
+
+.editor .cm-tooltip.code-suggest > ul { font-family: var(--font-mono); font-size: 13px; max-height: 13em; }
+.editor .cm-tooltip.code-suggest > ul > li { padding: 3px 9px; line-height: 1.45; }
+.editor .cm-tooltip.code-suggest > ul > li[aria-selected] { background: var(--accent-wash); color: var(--ink); }
+.editor .code-suggest .cm-completionMatchedText { text-decoration: none; font-weight: 700; color: var(--accent-ink); }
+.editor .code-suggest .cm-completionDetail { font-style: normal; color: var(--ink-3); margin-left: 6px; }
+.editor .cm-completionInfo { padding: 0; }
+
+.editor .cm-panels { background: var(--bg); color: var(--ink); border-color: var(--line); }
+.editor .cm-search { padding: 7px 28px 7px 10px; font-size: 14px; }
+.editor .cm-search .cm-textfield { font-size: 14px; height: 30px; padding: 0 8px; margin: 2px 4px 2px 0; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--surface); }
+.editor .cm-search .cm-button { background: var(--surface); border: 1px solid var(--line-strong); border-radius: 6px; height: 30px; padding: 0 9px; margin: 2px 4px 2px 0; font-size: 13px; }
+.editor .cm-search label { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; margin-right: 8px; }
+.editor .cm-search button[name="close"] { width: 28px; height: 28px; font-size: 18px; }
+.editor .cm-searchMatch { background: #fbe7a8; }
+.editor .cm-searchMatch-selected { background: #f3c95c; }
+
+.plotter-legend { align-items: center; }
+.plotter-tools { margin-left: auto; display: flex; gap: 6px; }
+.plotter-tools .btn { height: 28px; font-size: 13px; padding: 0 10px; }
+
+@media (max-width: 560px) {
+  .code-tools { padding: 3px 6px; gap: 0; }
+  .code-tools button, .code-tools label { padding: 0 7px; font-size: 13px; }
+  .editor .cm-search .cm-textfield { width: 42%; }
+  .editor .cm-search label, .editor .cm-search button[name="select"] { display: none; }
+  /* The help goes below the suggestions, not over them. */
+  .editor .cm-tooltip.code-suggest .cm-completionInfo { top: 100% !important; bottom: auto !important; left: 0 !important; right: auto !important; max-width: 62vw !important; }
+}

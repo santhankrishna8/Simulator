@@ -1,11 +1,13 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { withTimes } from "@/sketch/serial";
 import { useStore } from "@/store";
+import "./code.css";
 
 const Plotter = dynamic(() => import("./Plotter"), { ssr: false });
-const Editor = dynamic(() => import("./Editor"), {
+const CodePane = dynamic(() => import("./CodePane"), {
   ssr: false,
   loading: () => <p className="muted dock-pad">Loading editor…</p>,
 });
@@ -45,6 +47,7 @@ function Problems() {
 
 function SerialMonitor() {
   const serial = useStore((s) => s.serial);
+  const times = useStore((s) => s.serialTimes);
   const clear = useStore((s) => s.clearSerial);
   const send = useStore((s) => s.sendSerial);
   const baud = useStore((s) => s.snapshot?.parts && Object.values(s.snapshot.parts).find((p) => p.uno)?.uno?.baud);
@@ -52,12 +55,14 @@ function SerialMonitor() {
   const [text, setText] = useState("");
   const [newline, setNewline] = useState(true);
   const [stick, setStick] = useState(true);
+  const [timed, setTimed] = useState(false);
+  const shown = useMemo(() => (timed ? withTimes(serial, times) : serial), [timed, serial, times]);
   const log = useRef<HTMLPreElement>(null);
 
   useEffect(() => {
     const el = log.current;
     if (el && stick) el.scrollTop = el.scrollHeight;
-  }, [serial, stick]);
+  }, [shown, stick]);
 
   const submit = () => {
     if (!text && !newline) return;
@@ -78,7 +83,7 @@ function SerialMonitor() {
           setStick(el.scrollTop + el.clientHeight >= el.scrollHeight - 24);
         }}
       >
-        {serial || <span className="muted">{running ? "Waiting for the sketch to print something with Serial.println()…" : "Run the sketch to see what it prints."}</span>}
+        {shown || <span className="muted">{running ? "Waiting for the sketch to print something with Serial.println()…" : "Run the sketch to see what it prints."}</span>}
       </pre>
       <form
         className="serial-send"
@@ -91,6 +96,12 @@ function SerialMonitor() {
         <button type="submit" className="btn" disabled={!running}>Send</button>
         <label className="check">
           <input type="checkbox" checked={newline} onChange={(e) => setNewline(e.target.checked)} /> Add newline
+        </label>
+        <label className="check" title="Show when each line was printed, in simulated time">
+          <input type="checkbox" checked={timed} onChange={(e) => setTimed(e.target.checked)} /> Timestamps
+        </label>
+        <label className="check" title="Keep the newest line in view. Scrolling up turns this off">
+          <input type="checkbox" checked={stick} onChange={(e) => setStick(e.target.checked)} /> Autoscroll
         </label>
         <button type="button" className="btn is-ghost" onClick={clear}>Clear</button>
         {baud ? <span className="baud">{baud.toLocaleString("en")} baud</span> : null}
@@ -157,7 +168,7 @@ export default function Dock() {
       <div className="dock-body">
         {tab === "code" ? (
           <>
-            <div className="editor"><Editor /></div>
+            <CodePane />
             <Problems />
           </>
         ) : tab === "serial" ? (

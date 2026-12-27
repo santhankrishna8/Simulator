@@ -1,0 +1,27 @@
+/* ---------- slow motion and stepping ---------- */
+
+.pace {
+  position: absolute; left: 16px; bottom: 14px; display: inline-flex; align-items: center; background: var(--surface);
+  border: 1px solid var(--line-strong); border-radius: var(--radius); overflow: hidden; box-shadow: 0 1px 2px rgba(20, 35, 42, 0.08);
+}
+.pace select, .pace button { height: 36px; border: 0; background: none; font: inherit; font-size: 13.5px; font-weight: 500; color: var(--ink); padding: 0 10px; cursor: pointer; }
+.pace button { border-left: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+.pace select:hover, .pace button:hover:not(:disabled) { background: var(--sunk); }
+.pace button:disabled { color: var(--ink-3); opacity: 0.6; cursor: default; }
+.pace :focus-visible { outline-offset: -2px; }
+/* The clock sits in the top bar where there is room for it, and here where there is not. */
+.pace .clock { display: none; }
+@media (max-width: 1400px) {
+  .topbar .clock { display: none; }
+  .pace .clock { display: inline-flex; padding: 0 10px; margin: 0; }
+  .pace .clock-pace { display: none; }
+}
+
+@media (max-width: 900px) {
+  .pace { left: 12px; bottom: 12px; }
+}
+@media (max-width: 560px) {
+  .pace { top: 10px; bottom: auto; } /* no room beside the zoom buttons */
+  .pace select, .pace button { padding: 0 7px; font-size: 13px; }
+  .pace .clock { padding: 0 7px; font-size: 12px; }
+}

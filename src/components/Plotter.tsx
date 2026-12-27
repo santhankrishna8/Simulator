@@ -1,7 +1,9 @@
 "use client";
 
-import { useMemo } from "react";
-import { useStore } from "@/store";
+import { useMemo, useState } from "react";
+import { sketchFileName } from "@/sketch/file";
+import { readLine, toCsv } from "@/sketch/serial";
+import { SERIAL_LIMIT, useStore } from "@/store";
 
 const COLORS = ["#0d7480", "#c2410c", "#6d28d9", "#15803d", "#b91c1c", "#a16207"];
 const W = 760;
@@ -21,24 +23,15 @@ export function parseSeries(text: string): Series[] {
   const series: Series[] = [];
   const byName = new Map<string, Series>();
   for (const line of text.split(/\r?\n/).slice(0, -1)) {
-    const tokens = line.trim().split(/[\s,\t]+/).filter(Boolean);
-    let index = 0;
-    let any = false;
-    for (const tok of tokens) {
-      const m = /^(?:([A-Za-z_][\w ]*):)?(-?\d*\.?\d+(?:[eE][-+]?\d+)?)$/.exec(tok);
-      if (!m) continue;
-      const name = m[1] ?? `value ${index + 1}`;
-      index++;
+    for (const { name, value } of readLine(line)) {
       let s = byName.get(name);
       if (!s) {
         s = { name, values: [] };
         byName.set(name, s);
         series.push(s);
       }
-      s.values.push(Number(m[2]));
-      any = true;
+      s.values.push(value);
     }
-    if (!any) continue;
   }
   return series.slice(0, COLORS.length);
 }
@@ -52,9 +45,25 @@ function niceStep(span: number): number {
 }
 
 export default function Plotter() {
-  const serial = useStore((s) => s.serial);
+  const live = useStore((s) => s.serial);
+  /** The text as it was when the graph was paused. The sketch carries on meanwhile. */
+  const [held, setHeld] = useState<{ serial: string; times: number[] } | null>(null);
+  const serial = held?.serial ?? live;
   const running = useStore((s) => s.running);
   const series = useMemo(() => parseSeries(serial), [serial]);
+
+  const save = () => {
+    const { serialTimes, project } = useStore.getState();
+    const times = held?.times ?? serialTimes;
+    // Once old text is being dropped, the first line may have lost its start, and with it part of a number.
+    const cut = serial.length >= SERIAL_LIMIT;
+    const csv = cut ? toCsv(serial.slice(serial.indexOf("\n") + 1), times.slice(1)) : toCsv(serial, times);
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
+    a.download = sketchFileName(project.name).replace(/\.ino$/, ".csv");
+    a.click();
+    URL.revokeObjectURL(a.href);
+  };
 
   if (!series.length) {
     return (
@@ -93,6 +102,12 @@ export default function Plotter() {
             <b>{s.values[s.values.length - 1]}</b>
           </span>
         ))}
+        <div className="plotter-tools">
+          <button type="button" className="btn" aria-pressed={!!held} onClick={() => setHeld(held ? null : { serial: live, times: useStore.getState().serialTimes })}>
+            {held ? "Resume graph" : "Pause graph"}
+          </button>
+          <button type="button" className="btn" onClick={save} title="Save these numbers for a spreadsheet">Save CSV</button>
+        </div>
       </div>
       <svg viewBox={`-44 -8 ${W + 52} ${H + 20}`} role="img" aria-label="Plot of the numbers the sketch prints" preserveAspectRatio="none">
         {ticks.map((t) => (

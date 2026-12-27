@@ -5,11 +5,16 @@
  */
 import { Engine, type Snapshot } from "./engine";
 import type { Doc } from "./model";
+import { Pacer } from "./pace";
 
 export type ToWorker =
   | { t: "doc"; doc: Doc }
   | { t: "pressed"; ids: string[] }
   | { t: "run"; on: boolean }
+  /** Slow motion: simulated seconds per real second. */
+  | { t: "pace"; pace: number }
+  /** Move on by a fixed stretch of simulated time while paused. */
+  | { t: "step"; seconds: number }
   | { t: "reset"; epoch: number }
   | { t: "program"; hex: string | null }
   | { t: "serialIn"; text: string }
@@ -20,36 +25,38 @@ export type FromWorker =
   | { t: "error"; message: string };
 
 const FRAME_MS = 16;
-const MAX_DT = 0.05;
 
 const engine = new Engine();
 let doc: Doc = { parts: [], wires: [] };
 let pressed = new Set<string>();
 let running = false;
 let last = 0;
-let speed = 1;
+const pacer = new Pacer();
 /** Which reset the simulation is on, so the page can drop frames that were already on their way. */
 let epoch = 0;
 let timer: ReturnType<typeof setTimeout> | undefined;
 
 const post = (m: FromWorker) => (self as unknown as Worker).postMessage(m);
 
-function tick() {
-  if (!running) return;
-  const started = performance.now();
-  const wall = Math.max(0.001, (started - last) / 1000);
-  const dt = Math.min(MAX_DT, wall);
-  last = started;
+/** Simulate this long and send the result; false if the engine failed. */
+function advance(seconds: number): boolean {
   try {
-    const snapshot = engine.advance(doc, pressed, dt);
-    // How much simulated time passes per real second; below 1 means the machine can't keep up.
-    speed = speed * 0.9 + Math.min(1, dt / wall) * 0.1;
-    post({ t: "frame", snapshot, serial: engine.takeSerial(), speed, epoch });
+    const snapshot = engine.advance(doc, pressed, seconds);
+    post({ t: "frame", snapshot, serial: engine.takeSerial(), speed: pacer.speed, epoch });
+    return true;
   } catch (e) {
     running = false;
     post({ t: "error", message: e instanceof Error ? e.message : String(e) });
-    return;
+    return false;
   }
+}
+
+function tick() {
+  if (!running) return;
+  const started = performance.now();
+  const dt = pacer.take(Math.max(0.001, (started - last) / 1000));
+  last = started;
+  if (dt > 0 && !advance(dt)) return;
   timer = setTimeout(tick, Math.max(0, FRAME_MS - (performance.now() - started)));
 }
 
@@ -66,15 +73,22 @@ self.onmessage = (event: MessageEvent<ToWorker>) => {
       if (m.on && !running) {
         running = true;
         last = performance.now() - FRAME_MS;
-        speed = 1;
+        pacer.restart();
         tick();
       } else if (!m.on) {
         running = false;
         clearTimeout(timer);
       }
       break;
+    case "pace":
+      pacer.restart(m.pace);
+      break;
+    case "step":
+      if (!running) advance(m.seconds);
+      break;
     case "reset":
       engine.reset();
+      pacer.restart();
       epoch = m.epoch;
       break;
     case "program":

@@ -8,6 +8,7 @@ import type { Snapshot } from "./sim/engine";
 import { EXAMPLES, type Example } from "./sim/examples";
 import { SKETCHES } from "./sim/sketches.mjs";
 import { evaluateStep, type StepResult } from "./lessons/evaluate";
+import { addFrame } from "./lessons/trace";
 import { lessonById, solutionChain } from "./lessons";
 import { copyParts, moveParts, pasteClip, removeParts, type Clip } from "./edit";
 import { shelf, type ProjectMeta } from "./projects";
@@ -15,6 +16,7 @@ import { buildNets, type Nets } from "./lessons/nets";
 import type { Frame } from "./lessons/types";
 import { describeBench } from "./tutor/describe";
 import { LIMITS, type Project } from "./share/sanitize";
+import { stampLines } from "./sketch/serial";
 import {
   collides, holeMap, occupiedHoles, refPos, WIRE_COLORS,
   type Doc, type Part, type PinRef, type Rot,
@@ -56,7 +58,7 @@ interface Step {
   code?: string;
 }
 
-const SERIAL_LIMIT = 30_000;
+export const SERIAL_LIMIT = 30_000;
 
 interface State {
   doc: Doc;
@@ -87,8 +89,12 @@ interface State {
   hex: string | null;
   build: Build;
   serial: string;
-  /** Simulated seconds per real second, from the worker (1 is real time). */
+  /** When each line of `serial` began, in simulated seconds. */
+  serialTimes: number[];
+  /** How well this device keeps up with the chosen pace, from the worker (1 is fully). */
   speed: number;
+  /** Slow motion: simulated seconds per real second. 1 is real time. */
+  pace: number;
   dockOpen: boolean;
   dockTab: "code" | "serial" | "plotter";
   dockH: number;
@@ -178,6 +184,9 @@ interface State {
   cancelWire(): void;
   setPressed(id: string, down: boolean): void;
   setRunning(on: boolean): void;
+  setPace(pace: number): void;
+  /** While paused, move the simulation on by one millisecond. */
+  stepOnce(): void;
   resetSim(): void;
   replacePart(id: string): void;
   say(text: string): void;
@@ -351,7 +360,9 @@ export const useStore = create<State>((set, get) => {
   hex: null,
   build: { status: "idle", diagnostics: [] },
   serial: "",
+  serialTimes: [],
   speed: 1,
+  pace: 1,
   dockOpen: false,
   dockTab: "code",
   dockH: 320,
@@ -730,14 +741,15 @@ export const useStore = create<State>((set, get) => {
           Object.entries(snapshot.parts).map(([id, p]) => [id, { i: p.i, v: p.v, glow: p.glow, on: p.on, deg: p.deg, l: p.uno?.l, burned: p.burned }]),
         ),
       };
-      trace = [...st.trace.slice(-359), frame];
+      trace = addFrame(st.trace, frame, prev);
     }
     set({
       snapshot, flow, speed, trace,
-      ...(serial ? { serial: (st.serial + serial).slice(-SERIAL_LIMIT) } : {}),
+      ...(serial ? { serial: (st.serial + serial).slice(-SERIAL_LIMIT), serialTimes: stampLines(st.serial, st.serialTimes, serial, snapshot.time, SERIAL_LIMIT) } : {}),
     });
     // A last frame can arrive just after Pause: show it, but do not start the tone again.
-    buzz(st.running && st.sound && Object.values(snapshot.parts).some((p) => p.sounding));
+    // In slow motion there is no tone: at its true pitch it would tell the ear a lie about time.
+    buzz(st.running && st.pace === 1 && st.sound && Object.values(snapshot.parts).some((p) => p.sounding));
   },
 
   sendSerial: (text) => sim.send({ t: "serialIn", text }),
@@ -933,6 +945,16 @@ export const useStore = create<State>((set, get) => {
     sim.send({ t: "run", on: running });
     set({ running });
     if (!running) buzz(false);
+  },
+
+  setPace: (pace) => {
+    sim.send({ t: "pace", pace });
+    set({ pace });
+    if (pace !== 1) buzz(false);
+  },
+
+  stepOnce: () => {
+    if (!get().running) sim.send({ t: "step", seconds: 0.001 });
   },
 
   resetSim: () => {
