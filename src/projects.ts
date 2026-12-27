@@ -64,7 +64,7 @@ function readSketch(raw: string | null): SavedSketch | null {
 
 /**
  * Projects kept in the browser. Every write reads the list afresh, so two open tabs add to it
- * rather than overwriting each other. Methods that write return false if the browser refused.
+ * rather than overwriting each other; see savedElsewhere in the store for two tabs on one project. Methods that write return false if the browser refused.
  */
 export class ProjectShelf {
   constructor(private store: () => Store | null) {}
@@ -111,6 +111,10 @@ export class ProjectShelf {
   read(id: string): { doc: Doc; sketch: SavedSketch | null } | null {
     const doc = readDoc(this.get(docKey(id)));
     return doc && { doc, sketch: readSketch(this.get(sketchKey(id))) };
+  }
+  /** Whether a storage key is the list, or belongs to this project. */
+  holds(key: string, id: string): boolean {
+    return key === INDEX || key === docKey(id) || key === sketchKey(id);
   }
   remove(id: string) {
     try {

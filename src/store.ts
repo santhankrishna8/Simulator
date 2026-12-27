@@ -150,6 +150,8 @@ interface State {
   toggleRun(): Promise<void>;
   loadExample(example: Example): void;
   restore(): void;
+  /** Another tab wrote this storage key: take over what it did to the project that is open here. */
+  savedElsewhere(key: string | null): void;
   applyFrame(frame: { snapshot: Snapshot; serial: string; speed: number }): void;
   sendSerial(text: string): void;
   clearSerial(): void;
@@ -209,7 +211,11 @@ export function selectedParts(s: Pick<State, "selection" | "group">): string[] {
 
 function saveLessons(s: { lessonDone: Record<string, number[]> }) {
   try {
-    localStorage.setItem(LESSON_KEY, JSON.stringify({ done: s.lessonDone }));
+    // Another tab may have finished other steps since this one read the list.
+    const kept = (JSON.parse(localStorage.getItem(LESSON_KEY) ?? "null") as { done?: Record<string, number[]> } | null)?.done ?? {};
+    const done = { ...kept };
+    for (const [id, steps] of Object.entries(s.lessonDone)) done[id] = [...new Set([...(kept[id] ?? []), ...steps])];
+    localStorage.setItem(LESSON_KEY, JSON.stringify({ done }));
   } catch {
     /* storage unavailable */
   }
@@ -253,7 +259,13 @@ async function bundledHex(code: string): Promise<string | null> {
 
 export const useStore = create<State>((set, get) => {
   /* ----- saving ----- */
-  const saved = (ok: boolean) => {
+  /** Which parts of the open project the browser refused to save, last time. */
+  const unsaved = new Set<"doc" | "sketch" | "meta">();
+  /** The project whose loss has been warned about, so asking again means yes. */
+  let warnedOf = "";
+  const saved = (what: "doc" | "sketch" | "meta", ok: boolean) => {
+    if (ok) unsaved.delete(what);
+    else unsaved.add(what);
     if (ok || storageWarned || typeof window === "undefined") return;
     storageWarned = true;
     get().say("This browser is not saving your work. Download it from Share to keep a copy.");
@@ -264,16 +276,31 @@ export const useStore = create<State>((set, get) => {
       ...project, updated: Date.now(), parts: doc.parts.filter((p) => p.type !== "breadboard").length, hasBoard: doc.parts.some((p) => p.type === "uno"), ...change,
     };
     set({ project: next });
-    saved(shelf.saveMeta(next));
+    saved("meta", shelf.saveMeta(next));
   };
   const saveDoc = (touched = true) => {
     const { doc, project } = get();
-    saved(shelf.saveDoc(project.id, doc));
+    saved("doc", shelf.saveDoc(project.id, doc));
     saveMeta(touched ? { touched: true } : {});
   };
   const saveSketch = () => {
     const { code, builtCode, hex, build, project } = get();
-    saved(shelf.saveSketch(project.id, { code, builtCode, hex, build: build.status === "ok" ? build : undefined }));
+    saved("sketch", shelf.saveSketch(project.id, { code, builtCode, hex, build: build.status === "ok" ? build : undefined }));
+  };
+  /** Whether something else may be put on the bench. Work that will not save is only given up when asked twice. */
+  const mayLeave = () => {
+    const { project } = get();
+    if (!project.touched || !unsaved.size || warnedOf === project.id) return true;
+    saveDoc();
+    saveSketch();
+    if (!unsaved.size) return true;
+    warnedOf = project.id;
+    get().say(`“${project.name}” could not be saved and would be lost. Download it from Share, or do that again to go on without it.`);
+    return false;
+  };
+  /** Say what was opened, unless there is a more important message about it not being saved. */
+  const sayOpened = (text: string) => {
+    if (!unsaved.size) get().say(text);
   };
 
   /**
@@ -305,8 +332,10 @@ export const useStore = create<State>((set, get) => {
   /** Open something as a project of its own, in place of the current one only if that was never changed. */
   const layProject = (name: string, doc: Doc, code: string, change: Partial<ProjectMeta> = {}) => {
     const old = get().project;
+    const lost = unsaved.size > 0;
     lay(structuredClone(doc), code);
-    const kept = old.touched;
+    // Another tab may have changed what this one only looked at.
+    const kept = old.touched || shelf.list().some((p) => p.id === old.id && p.touched);
     set({
       past: [], future: [], project: { ...blankMeta(name), ...(kept ? {} : { id: old.id }), ...change },
       lesson: change.lesson ?? null, stepResult: null, stepComplete: false, hintOpen: false, fitTick: get().fitTick + 1,
@@ -314,7 +343,7 @@ export const useStore = create<State>((set, get) => {
     shelf.current = get().project.id;
     saveDoc(false);
     saveSketch();
-    return kept ? old : null;
+    return kept && !lost ? old : null;
   };
   const keptNote = (old: ProjectMeta | null) => (old ? ` “${old.name}” is saved in Projects.` : "");
   /** "Blink", or "Blink 2" if there is one already. */
@@ -381,10 +410,11 @@ export const useStore = create<State>((set, get) => {
   openProjects: (projectsOpen) => set({ projectsOpen, projects: shelf.list() }),
 
   newProject: () => {
+    if (!mayLeave()) return;
     const board = EXAMPLES[0].doc.parts.find((p) => p.type === "breadboard")!;
     const old = layProject(freeName("Untitled", get().project.touched ? undefined : get().project.id), { parts: [structuredClone(board)], wires: [] }, DEFAULT_CODE);
     set({ projectsOpen: false });
-    get().say(`New project.${keptNote(old)}`);
+    sayOpened(`New project.${keptNote(old)}`);
   },
 
   openProject: (id) => {
@@ -395,6 +425,8 @@ export const useStore = create<State>((set, get) => {
       set({ projects: shelf.list() });
       return get().say("That project could not be read.");
     }
+    if (!mayLeave()) return;
+    unsaved.clear();
     const k = data.sketch;
     lay(data.doc, k?.code ?? DEFAULT_CODE, k?.hex && k.builtCode !== null ? { hex: k.hex, builtCode: k.builtCode, build: k.build } : null);
     const lesson = meta.lesson && lessonById(meta.lesson.id) ? meta.lesson : null;
@@ -411,7 +443,7 @@ export const useStore = create<State>((set, get) => {
     const meta = shelf.list().find((p) => p.id === id);
     if (!clean || !meta || meta.name === clean) return;
     if (id === get().project.id) saveMeta({ name: clean, touched: true });
-    else saved(shelf.saveMeta({ ...meta, name: clean, touched: true }));
+    else if (!shelf.saveMeta({ ...meta, name: clean, touched: true })) get().say("There is no room left in this browser to save the name.");
     set({ projects: shelf.list() });
   },
 
@@ -433,7 +465,7 @@ export const useStore = create<State>((set, get) => {
     if (id === get().project.id) {
       // Stop pointing at the deleted one first, so nothing saves it back.
       set({ project: { ...get().project, id: newId("b"), touched: false } });
-      const next = shelf.list()[0];
+      const next = shelf.list().find((p) => shelf.read(p.id));
       if (next) get().openProject(next.id);
       else get().newProject();
       set({ projectsOpen: true });
@@ -447,11 +479,11 @@ export const useStore = create<State>((set, get) => {
 
   acceptIncoming: () => {
     const inc = get().incoming;
-    if (!inc) return;
+    if (!inc || !mayLeave()) return;
     const { doc, code } = inc.project;
     const old = layProject(freeName(inc.source === "link" ? "Shared circuit" : "Opened file"), doc, code || DEFAULT_CODE, { touched: true });
     set({ incoming: null, ...(doc.parts.some((p) => p.type === "uno") && code.trim() ? { dockOpen: true, dockTab: "code" as const } : {}) });
-    get().say(`${inc.source === "link" ? "Opened the shared project." : "Opened your file."}${keptNote(old)}`);
+    sayOpened(`${inc.source === "link" ? "Opened the shared project." : "Opened your file."}${keptNote(old)}`);
   },
 
   openTutor: (tutorOpen) => {
@@ -529,7 +561,7 @@ export const useStore = create<State>((set, get) => {
 
   startLesson: (id, step = 0) => {
     const lesson = lessonById(id);
-    if (!lesson) return;
+    if (!lesson || !mayLeave()) return;
     const at = Math.max(0, Math.min(lesson.steps.length, step));
     const name = `Lesson: ${lesson.title}`;
     const here = get().project.lesson?.id === id;
@@ -596,7 +628,9 @@ export const useStore = create<State>((set, get) => {
   setCode: (code) => {
     set({ code });
     saveSketch();
-    if (!get().project.touched) saveMeta({ touched: true });
+    // Without its bench a sketch cannot be opened again, so put that back if another tab deleted it.
+    if (shelf.list().some((p) => p.id === get().project.id)) saveMeta({ touched: true });
+    else saveDoc();
   },
 
   upload: async () => {
@@ -672,10 +706,22 @@ export const useStore = create<State>((set, get) => {
   },
 
   loadExample: (example) => {
+    if (!mayLeave()) return;
     const { doc, sketch, title } = example;
     const old = layProject(freeName(title, get().project.touched ? undefined : get().project.id), doc, sketch ?? DEFAULT_CODE);
     if (sketch) set({ dockOpen: true, dockTab: "code" });
-    if (old) get().say(`Opened “${title}”.${keptNote(old)}`);
+    if (old) sayOpened(`Opened “${title}”.${keptNote(old)}`);
+  },
+
+  savedElsewhere: (key) => {
+    const { project, doc, code, past } = get();
+    if (!key || !shelf.holds(key, project.id)) return;
+    const meta = shelf.list().find((p) => p.id === project.id);
+    const now = shelf.read(project.id);
+    if (!meta || !now) return; // deleted there: it stays open here, and is saved again when changed
+    if (meta.name !== project.name || meta.touched !== project.touched) set({ project: { ...project, name: meta.name, touched: meta.touched } });
+    if (JSON.stringify(now.doc) !== JSON.stringify(doc)) set({ doc: now.doc, past: [...past.slice(-80), { doc }], future: [], selection: null, group: [], wiring: null });
+    if (now.sketch && now.sketch.code !== code) set({ code: now.sketch.code });
   },
 
   restore: () => {

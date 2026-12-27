@@ -30,10 +30,17 @@ function useSimLink() {
       s.say(`Simulation stopped: ${message}`);
     };
     st.restore();
-    return useStore.subscribe((s, prev) => {
+    // Fired only for writes by other tabs.
+    const onStorage = (e: StorageEvent) => useStore.getState().savedElsewhere(e.key);
+    window.addEventListener("storage", onStorage);
+    const unsub = useStore.subscribe((s, prev) => {
       if (s.doc !== prev.doc) sim.send({ t: "doc", doc: s.doc });
       if (s.pressed !== prev.pressed) sim.send({ t: "pressed", ids: Array.from(s.pressed) });
     });
+    return () => {
+      window.removeEventListener("storage", onStorage);
+      unsub();
+    };
   }, []);
 }
 
