@@ -3,6 +3,7 @@ import type { Part } from "../model";
 import { activeCurrents, currentOf, solve, type Elem, type SolveState } from "../solver";
 import { Drive } from "./driven";
 import { inductor } from "./inductor";
+import { logic } from "./logic";
 import type { AnalogKind, AnalogNet, AnalogPart, Kick, Probe, Report } from "./part";
 import { TimedSolver, Timer, ne555 } from "./ne555";
 import { nmos } from "./nmos";
@@ -15,7 +16,7 @@ import { zener } from "./zener";
  * own currents and temperatures, and explains its own faults. The engine only passes them along.
  */
 
-const KINDS: Partial<Record<PartType, AnalogKind>> = { zener, inductor, nmos, regulator, opamp, ne555 };
+const KINDS: Partial<Record<PartType, AnalogKind>> = { zener, inductor, nmos, regulator, opamp, ne555, logic };
 
 export const isAnalog = (type: PartType) => Object.hasOwn(KINDS, type);
 

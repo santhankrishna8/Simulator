@@ -43,7 +43,8 @@ export type PartType =
   | "nmos"
   | "regulator"
   | "opamp"
-  | "ne555";
+  | "ne555"
+  | "logic";
 
 export interface PinDef {
   id: string;

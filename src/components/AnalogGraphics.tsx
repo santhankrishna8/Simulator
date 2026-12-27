@@ -1,3 +1,4 @@
+import { logicSpec } from "@/sim/analog/logic";
 import { zenerSpec } from "@/sim/analog/zener";
 import { formatSI } from "@/sim/catalog";
 import type { PartLive } from "@/sim/engine";
@@ -111,6 +112,7 @@ export function AnalogGraphic({ part, live }: GProps) {
     case "regulator": return <To220 live={live} name="L7805CV" legs={["IN", "GND", "OUT"]} hotAt={part.props.sink === "yes" ? 4 : 1.6} sink={part.props.sink === "yes"} />;
     case "opamp": return <Dip half={4} name="MCP6002" live={live} />;
     case "ne555": return <Dip half={4} name="NE555P" live={live} />;
+    case "logic": return <Dip half={7} name={logicSpec(part.props.fn).chip} live={live} under={`4 × ${logicSpec(part.props.fn).name}`} />;
     default: return null;
   }
 }
