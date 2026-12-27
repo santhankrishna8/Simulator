@@ -558,7 +558,7 @@ const sos: Challenge = {
     const b = branch(1, 8, "red");
     return { doc: add(withUno(), b.parts, [...b.wires, wire(pin("uno", "d8"), hole(8, 15), ORANGE)]), code: S.sos };
   })(),
-  demo: (d) => d.run(6.5),
+  demo: (d) => d.run(11),
   after: "Loops, functions and one number that sets the pace: change the unit and the whole message speeds up or slows down together.",
 };
 

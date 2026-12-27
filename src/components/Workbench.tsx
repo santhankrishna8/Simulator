@@ -1,5 +1,6 @@
 "use client";
 
+import { challengeById } from "@/challenges";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -140,6 +141,7 @@ export default function Workbench() {
   const dockOpen = useStore((s) => s.dockOpen);
   const danger = useStore((s) => s.snapshot?.warnings.filter((w) => w.level !== "info").length ?? 0);
   const lessonActive = useStore((s) => !!s.lesson);
+  const challengeActive = useStore((s) => !!s.lesson && !!challengeById(s.lesson.id));
   const tutorOpen = useStore((s) => s.tutorOpen);
   const projectName = useStore((s) => s.project.name);
   const { set, undo, redo, toggleRun, resetSim, openLibrary, openTutor, openShare, openProjects } = useStore.getState();
@@ -190,14 +192,14 @@ export default function Workbench() {
         </div>
 
         <div className="tools">
-          <button type="button" className={`btn lessons-btn${lessonActive ? " is-on" : ""}`} onClick={() => openLibrary(true)}>
+          <button type="button" className={`btn lessons-btn${lessonActive ? " is-on" : ""}`} onClick={() => openLibrary(true)} aria-label="Lessons" title="Lessons and challenges">
             <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden>
               <path d="M2 4.5L8 2l6 2.5L8 7z" fill="currentColor" />
               <path d="M4 7.5v3c0 1 1.8 2 4 2s4-1 4-2v-3L8 9.2z" fill="currentColor" opacity="0.7" />
             </svg>
             <span className="label">Lessons</span>
           </button>
-          <button type="button" className={`btn tutor-btn${tutorOpen ? " is-on" : ""}`} aria-pressed={tutorOpen} onClick={() => openTutor(!tutorOpen)}>
+          <button type="button" className={`btn tutor-btn${tutorOpen ? " is-on" : ""}`} aria-pressed={tutorOpen} onClick={() => openTutor(!tutorOpen)} aria-label="Tutor">
             <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden>
               <path d="M8 1.5l1.4 3.6 3.6 1.4-3.6 1.4L8 11.5 6.6 7.9 3 6.5l3.6-1.4z" fill="currentColor" />
               <path d="M12.5 10.5l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7z" fill="currentColor" opacity="0.7" />
@@ -264,7 +266,7 @@ export default function Workbench() {
         <button type="button" aria-pressed={sheet === "parts"} onClick={() => toggleSheet("parts")}>Parts</button>
         <button type="button" aria-pressed={sheet === "code"} onClick={() => toggleSheet("code")}>Code</button>
         <button type="button" aria-pressed={sheet === "inspect"} onClick={() => toggleSheet("inspect")}>
-          {lessonActive ? "Lesson" : "Inspect"}{danger > 0 && <em>{danger}</em>}
+          {challengeActive ? "Challenge" : lessonActive ? "Lesson" : "Inspect"}{danger > 0 && <em>{danger}</em>}
         </button>
       </nav>
     </div>

@@ -64,7 +64,7 @@ export default function Tutor() {
       <header>
         <div>
           <h2>Tutor</h2>
-          <p>{inLesson ? `Sees your bench and step ${lesson!.step + 1} of “${def!.title}”` : parts ? "Sees your bench: parts, wiring, readings and code" : "Ask anything about electronics or Arduino"}</p>
+          <p>{inLesson ? `Sees your bench and ${def!.steps.length > 1 ? `step ${lesson!.step + 1} of ` : ""}“${def!.title}”` : parts ? "Sees your bench: parts, wiring, readings and code" : "Ask anything about electronics or Arduino"}</p>
         </div>
         <div className="row">
           {messages.length > 0 && <button type="button" className="btn is-ghost" onClick={clearTutor}>Clear</button>}

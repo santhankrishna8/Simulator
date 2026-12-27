@@ -937,3 +937,15 @@ input[type="range"] { width: 100%; accent-color: var(--accent); height: 28px; ma
 
 .update-note { position: fixed; left: 50%; bottom: 68px; transform: translateX(-50%); z-index: 60; display: flex; align-items: center; gap: 8px; width: max-content; max-width: calc(100vw - 24px); padding: 8px 8px 8px 14px; background: var(--surface); border: 1px solid var(--line-strong); border-radius: 12px; box-shadow: 0 10px 30px rgb(var(--shadow-rgb) / 0.24); font-size: 14px; }
 .offline-note { padding: 7px 14px; background: var(--sunk); border-bottom: 1px solid var(--line); color: var(--ink-2); font-size: 13.5px; }
+
+/* ---------- challenges ---------- */
+
+.challenge-news:empty { display: none; }
+.lesson-hint > div { display: grid; gap: 4px; }
+.lesson-hint > div > b { color: var(--warn); font-size: 13px; }
+.lib-tabs { margin-top: 12px; }
+.lib-tabs small { font-size: 12.5px; font-weight: 400; color: var(--ink-2); }
+.lib-foot.is-end { justify-content: flex-end; }
+.lib-solved { display: inline-flex; align-items: center; gap: 5px; color: var(--ok); font-weight: 500; }
+.lib-solved .tick { width: 16px; height: 16px; margin: 0; }
+.teaser-links { display: flex; gap: 16px; flex-wrap: wrap; }

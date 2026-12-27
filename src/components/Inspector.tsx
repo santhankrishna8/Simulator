@@ -1,7 +1,9 @@
 "use client";
 
 import { useState } from "react";
+import { challengeById } from "@/challenges";
 import { LESSONS, lessonById } from "@/lessons";
+import ChallengeCard from "./ChallengeCard";
 import LessonCard from "./LessonCard";
 import { BATTERIES, CATALOG, LED_COLORS, formatSI, parseSI, type PropDef } from "@/sim/catalog";
 import type { Warning } from "@/sim/engine";
@@ -352,7 +354,10 @@ function LearnTeaser() {
         <b>{target.title}</b>
         <span>{started ? `Step ${resume + 1} of ${target.steps.length}` : target.summary}</span>
       </button>
-      <button type="button" className="link" onClick={() => open(true)}>All lessons</button>
+      <div className="teaser-links">
+        <button type="button" className="link" onClick={() => open(true, "lessons")}>All lessons</button>
+        <button type="button" className="link" onClick={() => open(true, "challenges")}>Challenges</button>
+      </div>
     </section>
   );
 }
@@ -399,9 +404,10 @@ export default function Inspector() {
   const part = useStore((s) => (selection?.kind === "part" ? s.doc.parts.find((p) => p.id === selection.id) : undefined));
   const count = useStore((s) => selectedParts(s).length);
   const lessonOn = useStore((s) => !!s.lesson && !!lessonById(s.lesson.id));
+  const challenge = useStore((s) => (s.lesson && challengeById(s.lesson.id) ? s.lesson.id : null));
   return (
     <aside className={`inspector${lessonOn ? " has-lesson" : ""}`} aria-label="Inspector">
-      {lessonOn && <LessonCard />}
+      {challenge ? <ChallengeCard key={challenge} id={challenge} /> : lessonOn && <LessonCard />}
       <div className="inspector-main">
         {count > 1 ? <GroupPanel count={count} /> : part ? <PartPanel key={part.id} part={part} /> : selection?.kind === "wire" ? <WirePanel id={selection.id} /> : <Overview />}
       </div>

@@ -95,6 +95,17 @@ for (const mode of ["light", "dark"] as const) {
     await bench.getByRole("button", { name: "Replace my bench?" }).click();
     await expect(bench.locator(".lesson-win")).toBeVisible();
     await check("lesson step done");
+    await bench.getByRole("button", { name: "Lessons", exact: true }).click();
+    await bench.getByRole("tab", { name: /^Challenges/ }).click();
+    await check("challenges");
+    await bench.getByRole("button", { name: "Start: Just bright enough" }).click();
+    await bench.getByRole("button", { name: "Hint" }).click();
+    await check("challenge with a hint");
+    await bench.getByRole("button", { name: "Show an answer" }).click();
+    await bench.getByRole("button", { name: "Replace my bench?" }).click();
+    await run(bench);
+    await expect(bench.locator(".lesson-win")).toBeVisible();
+    await check("challenge solved");
     await bench.getByRole("button", { name: "Share this circuit" }).click();
     await check("share");
     await bench.getByRole("button", { name: /build guide/i }).click();

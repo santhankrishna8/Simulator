@@ -518,7 +518,7 @@ export const useStore = create<State>((set, get) => {
     }
   },
 
-  openLibrary: (libraryOpen, tab) => set({ libraryOpen, ...(tab ? { libraryTab: tab } : {}) }),
+  openLibrary: (libraryOpen, tab) => set({ libraryOpen, ...(libraryOpen ? { projects: shelf.list() } : {}), ...(tab ? { libraryTab: tab } : {}) }),
 
   startLesson: (id, step = 0) => {
     const lesson = lessonById(id);
