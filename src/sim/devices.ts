@@ -54,6 +54,8 @@ export abstract class Device {
   /** Pins this device drives, whose level reaches the chip at an exact cycle. */
   readonly drives: readonly string[] = [];
   powered = false;
+  /** Supply voltage in the last solver step. It outlasts a frame, so outputs do not dip when the next begins. */
+  vcc = 0;
   /** Total current flowing out of the driven pins, in amps, from the last solver step. */
   outAmps = 0;
   outputs: Record<string, boolean> = {};
@@ -228,8 +230,9 @@ export class Lcd1602 extends Device {
   private backlight = 0;
 
   input(pin: string, level: boolean) {
+    const was = this.level[pin];
     this.level[pin] = level;
-    if (pin !== "e" || level || !this.powered) return;
+    if (pin !== "e" || level || !was || !this.powered) return;
     if (this.level.rw) return; // reads are not modelled
     const l = this.level;
     // 8-bit wiring uses D0..D7. In 4-bit mode the chip ignores D0..D3.
@@ -505,7 +508,7 @@ export class ShiftReg extends Device {
       this.latched = this.shift;
       this.show();
     }
-    if (pin === "oe") this.show();
+    if (pin === "oe") this.show(true);
   }
 
   private setShift(v: number) {
@@ -514,10 +517,11 @@ export class ShiftReg extends Device {
     this.ctx.schedule(1, () => this.ctx.drive("qhs", !!(this.shift & 0x80)));
   }
 
-  private show() {
+  /** `all` after the outputs were switched off, when nobody heard of the changes. */
+  private show(all = false) {
     Q.forEach((q, i) => {
       const on = !!((this.latched >> i) & 1);
-      if (!this.level.oe && this.outputs[q] !== on) this.ctx.drive(q, on);
+      if (!this.level.oe && (all || this.outputs[q] !== on)) this.ctx.drive(q, on);
       this.outputs[q] = on;
     });
   }
@@ -537,6 +541,10 @@ export class ShiftReg extends Device {
       this.shift = this.latched = 0;
       this.outputs = {};
     }
+  }
+
+  onChipReset() {
+    this.ctx.drive("qhs", !!(this.shift & 0x80)); // the change may have been waiting on the old chip's clock
   }
 
   load() {
@@ -567,7 +575,6 @@ export class Keypad extends Device {
   readonly drives = ["r1", "r2", "r3", "r4", "c1", "c2", "c3", "c4"];
   private modes: Record<string, PinMode> = {};
   private joined: [string, string][] = [];
-  private known = new Set<string>();
   private held = "";
   powered = true;
 
@@ -593,18 +600,17 @@ export class Keypad extends Device {
       const from = group.get(c)!, to = group.get(r)!;
       if (from !== to) group.forEach((g, p) => g === from && group.set(p, to));
     }
-    this.known.clear();
     for (const pin of this.drives) {
       const mates = this.drives.filter((p) => group.get(p) === group.get(pin)).map((p) => this.modes[p]);
       const level = mates.includes("low") ? false : mates.includes("high") || mates.includes("pullup") ? true : undefined;
       if (level === undefined) continue; // nothing drives this wire here; the circuit decides
-      this.known.add(pin);
       if (this.outputs[pin] !== level) this.ctx.drive(pin, level);
     }
   }
 
-  decides(pin: string) {
-    return this.known.has(pin);
+  /** The keys are in the circuit too, which has the last word: a wire may also be pulled by something else. */
+  decides() {
+    return false;
   }
 
   driver() {
@@ -613,7 +619,6 @@ export class Keypad extends Device {
 
   onChipReset() {
     this.modes = {};
-    this.known.clear();
     this.outputs = {};
   }
 

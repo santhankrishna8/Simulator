@@ -13,6 +13,12 @@ export class Ds3231 implements I2cSlave {
   private naming = false;
   /** Time registers written in this transaction, applied together when it ends. */
   private setting = new Map<number, number>();
+  /** The time registers as they were when this transaction began, so one reading never mixes two moments. */
+  private held: number[] = [];
+  /** The hour is given as 1 to 12 with an AM/PM bit, as it was last set. */
+  private twelve = false;
+  /** Days between the weekday the sketch set and the date's own. The chip only counts it from 1 to 7. */
+  private dayShift = 0;
 
   constructor(lost: boolean) {
     const d = new Date();
@@ -35,15 +41,16 @@ export class Ds3231 implements I2cSlave {
   }
 
   private timeRegs(): number[] {
-    const d = new Date(this.ms);
+    const d = new Date(this.ms), h = d.getUTCHours();
     return [
-      bcd(d.getUTCSeconds()), bcd(d.getUTCMinutes()), bcd(d.getUTCHours()), d.getUTCDay() || 7,
+      bcd(d.getUTCSeconds()), bcd(d.getUTCMinutes()), this.twelve ? 0x40 | (h >= 12 ? 0x20 : 0) | bcd(h % 12 || 12) : bcd(h), ((d.getUTCDay() + 6 + this.dayShift) % 7) + 1,
       bcd(d.getUTCDate()), bcd(d.getUTCMonth() + 1), bcd(d.getUTCFullYear() % 100),
     ];
   }
 
   start() {
     this.apply(); // a repeated start also ends what was being written
+    this.held = this.timeRegs();
   }
   connect(write: boolean) {
     this.naming = write;
@@ -58,13 +65,15 @@ export class Ds3231 implements I2cSlave {
     if (this.at < 7) this.setting.set(this.at, byte);
     // The status register's flags can be cleared by a sketch but not set.
     else if (this.at === 0x0f) this.regs[0x0f] = (byte & 0x08) | (this.regs[0x0f] & byte & 0x83);
-    else if (this.at < 0x11) this.regs[this.at] = byte;
+    // Asking for a temperature conversion (bit 5) is over by the time a sketch can look.
+    else if (this.at < 0x11) this.regs[this.at] = this.at === 0x0e ? byte & ~0x20 : byte;
     this.at = (this.at + 1) % 0x13;
     return true;
   }
   read() {
-    const v = this.at < 7 ? this.timeRegs()[this.at] : this.regs[this.at];
+    const v = this.at < 7 ? this.held[this.at] : this.regs[this.at];
     this.at = (this.at + 1) % 0x13;
+    if (!this.at) this.held = this.timeRegs();
     return v;
   }
   stop() {
@@ -74,9 +83,11 @@ export class Ds3231 implements I2cSlave {
   private apply() {
     if (!this.setting.size) return;
     const r = this.timeRegs().map((v, i) => this.setting.get(i) ?? v);
+    if (this.setting.has(2)) this.twelve = !!(r[2] & 0x40);
     this.setting.clear();
     // Bit 6 of the hour selects a 12-hour clock, with bit 5 for the afternoon.
     const hour = r[2] & 0x40 ? (dec(r[2] & 0x1f) % 12) + (r[2] & 0x20 ? 12 : 0) : dec(r[2] & 0x3f);
     this.ms = Date.UTC(2000 + dec(r[6]), dec(r[5] & 0x1f) - 1, dec(r[4] & 0x3f), hour, dec(r[1] & 0x7f), dec(r[0] & 0x7f));
+    this.dayShift = ((r[3] & 7) + 7 - new Date(this.ms).getUTCDay()) % 7;
   }
 }
