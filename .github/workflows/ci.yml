@@ -11,7 +11,8 @@ concurrency:
 
 jobs:
   check:
-    runs-on: ubuntu-latest
+    # The same release as compile-service/Dockerfile, so the tests use the compiler that ships.
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
     env:
       ARDUINO_ROOT: /opt/arduino
@@ -31,7 +32,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: /opt/arduino
-          key: arduino-${{ runner.os }}-${{ hashFiles('compile-service/setup.sh') }}
+          key: arduino-ubuntu-24.04-${{ hashFiles('compile-service/setup.sh') }}
       - name: Build the Arduino core and libraries
         if: steps.arduino.outputs.cache-hit != 'true'
         run: |
