@@ -208,11 +208,13 @@ function Readout({ dia, groups, active, net, live, idle }: { dia: Diagram; group
     return <><b>{net.name}</b>{v !== undefined && isFinite(v) ? <> is at <b>{volts(v)}</b></> : null}. It joins {joins}.</>;
   }
   if (part) {
-    // Only a part with two ends has one voltage and one current.
-    const two = reading && dia.items.some((p) => p.el.id === part.part && p.el.kind === "two") && !reading.extra;
-    return <><b>{part.title}</b>{two ? <>: {volts(Math.abs(reading.v))} across it, {formatSI(Math.abs(reading.i) < 5e-7 ? 0 : Math.abs(reading.i), "A")} through it</> : null}. Selected parts are marked on the bench too.</>;
+    // Only a part with two ends has one voltage and one current. The voltage is averaged like those on
+    // the drawing, so that the numbers agree.
+    const el = dia.items.find((p) => p.el.id === part.part)?.el;
+    const across = live && el?.kind === "two" ? Math.abs(live[el.terms[0].net] - live[el.terms[1].net]) : NaN;
+    return <><b>{part.title}</b>{reading && isFinite(across) ? <>: {volts(across)} across it, {formatSI(Math.abs(reading.i) < 5e-7 ? 0 : Math.abs(reading.i), "A")} through it</> : null}. Selected parts are marked on the bench too.</>;
   }
-  return <>Point at or tap a wire or a part. {idle ? "Run the simulation to see voltages here." : "The green numbers are voltages, measured from ground."}</>;
+  return <>Point at or tap a wire or a part. {idle ? "Run the simulation to see voltages here." : "The numbers beside the wires are voltages, measured from ground."}</>;
 }
 
 export default function Schematic() {

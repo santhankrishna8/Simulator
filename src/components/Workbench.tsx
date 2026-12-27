@@ -211,7 +211,7 @@ export default function Workbench() {
             </svg>
             <span className="label">Share</span>
           </button>
-          <button type="button" className="btn schematic-btn" onClick={() => openSchematic(true)} title="The circuit drawn with symbols">
+          <button type="button" className="btn schematic-btn" aria-label="Schematic" onClick={() => openSchematic(true)} title="Schematic: the circuit drawn with symbols">
             <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden>
               <path d="M1 8h3l1-3 2 6 2-6 2 6 1-3h3" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
             </svg>

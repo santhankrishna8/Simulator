@@ -837,16 +837,19 @@ input[type="range"] { width: 100%; accent-color: var(--accent); height: 28px; ma
 .schematic-empty { padding: 24px; }
 .schematic-still { display: block; width: 100%; max-height: 460px; margin: 8px auto 0; }
 @media (max-width: 900px) {
-  /* The top bar is full: here the schematic opens from Share. */
-  .schematic-btn { display: none; }
   .modal.schematic { height: calc(100dvh - 32px); }
   .modal.schematic > header { flex-direction: row; padding: 14px 16px 10px; }
   .modal.schematic > header p { font-size: 13.5px; }
   .schematic-foot { flex-direction: column; align-items: stretch; gap: 10px; padding: 10px 16px 14px; }
   .schematic-foot > p { min-height: 3em; }
 }
-@media (max-width: 1100px) and (min-width: 901px) {
+@media (max-width: 1560px) {
+  .schematic-btn { padding: 0 10px; }
   .schematic-btn .label { display: none; }
+}
+@media (max-width: 1270px) {
+  /* The top bar is full: here the schematic opens from Share. */
+  .schematic-btn { display: none; }
 }
 @media print {
   .schematic-still { max-height: 420px; }
