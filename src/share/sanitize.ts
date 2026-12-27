@@ -14,6 +14,8 @@ const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object
 const ID = /^[A-Za-z0-9_.:#-]{1,80}$/;
 /** Names that must never be used as keys, whatever the pattern allows. */
 const RESERVED = new Set(["__proto__", "prototype", "constructor"]);
+/** Ids that are joined to others with . : or #, or that every object has as a property, are replaced by plain ones. */
+const plainId = (id: string) => /^[A-Za-z0-9_-]+$/.test(id) && !(id in {});
 const goodId = (v: unknown): v is string => typeof v === "string" && ID.test(v) && !RESERVED.has(v);
 const COLOR = /^#[0-9a-fA-F]{6}$/;
 const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
@@ -48,7 +50,7 @@ function pinExists(parts: Map<string, Part>, ref: unknown): { part: string; pin:
   const part = parts.get(ref.part);
   if (!part) return null;
   const ok = part.type === "breadboard" ? HOLE_BY_ID.has(ref.pin) : CATALOG[part.type].pins.some((p) => p.id === ref.pin);
-  return ok ? { part: ref.part, pin: ref.pin } : null;
+  return ok ? { part: part.id, pin: ref.pin } : null;
 }
 
 /**
@@ -63,7 +65,16 @@ export function sanitizeProject(input: unknown): Sanitized {
   if (rawParts.length > LIMITS.parts || rawWires.length > LIMITS.wires) return { ok: false, error: "That project is far larger than the simulator supports." };
 
   const dropped: string[] = [];
+  /** By the id in the file, which is not always the id the part gets. */
   const parts = new Map<string, Part>();
+  const used = new Set([...rawParts, ...rawWires].map((x) => (isObj(x) ? x.id : null)));
+  const idFor = (id: string) => {
+    if (plainId(id)) return id;
+    let n = 1;
+    while (used.has(`s${n}`)) n++;
+    used.add(`s${n}`);
+    return `s${n}`;
+  };
   for (const p of rawParts) {
     if (!isObj(p) || !goodId(p.id) || typeof p.type !== "string" || !Object.hasOwn(CATALOG, p.type) || parts.has(p.id)) {
       dropped.push("a part that is not recognised");
@@ -76,7 +87,7 @@ export function sanitizeProject(input: unknown): Sanitized {
       continue;
     }
     const rot = (Number.isInteger(p.rot) && (p.rot as number) >= 0 && (p.rot as number) <= 3 ? p.rot : 0) as Rot;
-    parts.set(p.id, { id: p.id, type, x: Math.round(x), y: Math.round(y), rot, props: cleanProps(type, p.props) });
+    parts.set(p.id, { id: idFor(p.id), type, x: Math.round(x), y: Math.round(y), rot, props: cleanProps(type, p.props) });
   }
 
   const wires: Wire[] = [];
@@ -89,7 +100,7 @@ export function sanitizeProject(input: unknown): Sanitized {
       continue;
     }
     wireIds.add(w.id);
-    wires.push({ id: w.id, a, b, color: typeof w.color === "string" && COLOR.test(w.color) ? w.color : "#1d1f22" });
+    wires.push({ id: w.id in {} ? idFor(w.id) : w.id, a, b, color: typeof w.color === "string" && COLOR.test(w.color) ? w.color : "#1d1f22" });
   }
 
   const code = typeof input.code === "string" ? input.code : "";

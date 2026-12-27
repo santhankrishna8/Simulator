@@ -90,6 +90,25 @@ describe("sanitizing a project from outside", () => {
     }
   });
 
+  it("gives parts plain ids, so none can be taken for another part's pin, channel or key", () => {
+    const at = { x: 0, y: 0, rot: 0, props: {} };
+    const r = sanitizeProject({
+      doc: {
+        parts: [{ ...at, id: "rgb", type: "rgbled" }, { ...at, id: "rgb:r", type: "led" }, { ...at, id: "rgb.r", type: "led" }, { ...at, id: "toString", type: "led" }, { ...at, id: "p1", type: "led" }],
+        wires: [{ id: "valueOf", a: { part: "rgb:r", pin: "anode" }, b: { part: "p1", pin: "cathode" }, color: "#000000" }],
+      },
+      code: "",
+    });
+    if (!r.ok) throw new Error(r.error);
+    const { parts, wires } = r.project.doc;
+    expect(r.dropped).toEqual([]);
+    expect(parts.map((p) => p.type)).toEqual(["rgbled", "led", "led", "led", "led"]);
+    expect(new Set(parts.map((p) => p.id)).size).toBe(5);
+    for (const x of [...parts, ...wires]) expect(x.id).toMatch(/^[A-Za-z0-9_-]+$/);
+    for (const x of [...parts, ...wires]) expect(x.id in {}).toBe(false);
+    expect([wires[0].a.part, wires[0].b.part]).toEqual([parts[1].id, "p1"]);
+  });
+
   it("clamps values to what the part allows and falls back to its defaults", () => {
     const r = sanitizeProject({
       doc: {

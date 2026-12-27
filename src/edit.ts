@@ -53,7 +53,9 @@ export function pasteClip(doc: Doc, clip: Clip, newId: (prefix: string) => strin
       const [x, y] = pinPos(p, pin);
       const key = `${x + dx},${y + dy}`;
       return holes.has(key) && taken.has(key);
-    })) || clip.parts.some((p, i) => p.type === "breadboard" && boards.some((b) => overlap(mine[i], b, dx, dy)));
+    })) || clip.parts.some((p, i) => p.type === "breadboard" && boards.some((b) => overlap(mine[i], b, dx, dy))
+      // A board pushed under parts lying on the bench would plug them in.
+      || (p.type === "breadboard" && loose.some((b) => overlap(mine[i], b, dx, dy))));
   const covers = (dx: number, dy: number) =>
     mine.some((m, i) => loose.some((b) => overlap(m, b, dx, dy)) || (!seatable[i] && boards.some((b) => overlap(m, b, dx, dy))));
 
@@ -75,7 +77,9 @@ export function moveParts(doc: Doc, ids: Iterable<string>, dx: number, dy: numbe
   const all = withRiders(doc, ids);
   const parts = doc.parts.map((p) => (all.has(p.id) ? { ...p, x: p.x + dx, y: p.y + dy } : p));
   const next = { ...doc, parts };
-  return parts.some((p) => all.has(p.id) && collides(next, p)) ? null : next;
+  // A moved board can also come up under the legs of a part that stays where it is.
+  const boards = doc.parts.some((p) => p.type === "breadboard" && all.has(p.id));
+  return parts.some((p) => (all.has(p.id) || (boards && !collides(doc, p))) && collides(next, p)) ? null : next;
 }
 
 export function removeParts(doc: Doc, ids: Iterable<string>): Doc {
