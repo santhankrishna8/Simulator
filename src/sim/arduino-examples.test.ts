@@ -38,13 +38,10 @@ describe("Arduino examples", () => {
     }
   });
 
-  it("run for two seconds with no overload warnings", { timeout: 40_000 }, () => {
-    for (const e of arduino) {
-      const sim = boot(e.id);
-      const bad = new Set<string>();
-      sim.step(2, (s) => s.warnings.filter((w) => w.level !== "info").forEach((w) => bad.add(`${e.id}: ${w.title}`)));
-      expect([...bad]).toEqual([]);
-    }
+  it.each(arduino.map((e) => e.id))("%s runs for two seconds with no overload warnings", (id) => {
+    const bad = new Set<string>();
+    boot(id).step(2, (s) => s.warnings.filter((w) => w.level !== "info").forEach((w) => bad.add(w.title)));
+    expect([...bad]).toEqual([]);
   });
 
   it("blink: the LED follows pin 13 once a second", () => {
