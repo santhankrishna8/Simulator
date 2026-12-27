@@ -953,4 +953,24 @@ void loop() {
   delay(500);
 }
 `,
+
+  mosfet: `// Motor speed: the knob on A0 sets how much of the time the motor gets power.
+const int KNOB = A0;
+const int GATE = 9;     // a PWM pin (marked ~), through 220 ohms to the MOSFET's gate
+
+void setup() {
+  pinMode(GATE, OUTPUT);
+  Serial.begin(9600);
+}
+
+void loop() {
+  int knob = analogRead(KNOB);            // 0 to 1023
+  int power = map(knob, 0, 1023, 0, 255); // analogWrite wants 0 to 255
+  analogWrite(GATE, power);
+  Serial.print("Power: ");
+  Serial.print(map(knob, 0, 1023, 0, 100));
+  Serial.println(" %");
+  delay(200);
+}
+`,
 };

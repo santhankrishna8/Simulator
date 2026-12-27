@@ -18,11 +18,32 @@ export type Elem =
   /** Shockley diode from `a` (anode) to `b` (cathode). */
   | { k: "D"; a: number; b: number; is: number; nvt: number; part: string; tag?: string }
   /** Inductor; current flows from `a` to `b`. */
-  | { k: "L"; a: number; b: number; l: number; part: string }
+  | { k: "L"; a: number; b: number; l: number; part: string; tag?: string }
   /** NPN bipolar transistor (Ebers-Moll). `c`, `b` and `e` are collector, base and emitter nodes. */
   | { k: "Q"; c: number; b: number; e: number; is: number; bf: number; br: number; part: string }
-  /** Capacitor; `a` is the positive plate. */
-  | { k: "C"; a: number; b: number; c: number; part: string };
+  /**
+   * Capacitor; `a` is the positive plate. If `gth`, the conductance of the circuit around it, is
+   * known, each step follows the exact exponential instead of approximating it.
+   */
+  | { k: "C"; a: number; b: number; c: number; part: string; tag?: string; gth?: number }
+  /** A part with a law of its own (MOSFET, op-amp, regulator, logic gate) between any number of nodes. */
+  | { k: "X"; n: number[]; m: ActiveModel; part: string; tag?: string };
+
+/** The law of an "X" element. Its memory is a small array that belongs to the element's state. */
+export interface ActiveModel {
+  /** Terminals whose voltage steers the part but which take no current, such as a gate. */
+  sense: number[];
+  /** Numbers of memory it needs after its terminal voltages. */
+  memory: number;
+  /** A new time step begins. */
+  begin?(mem: Float64Array, dt: number): void;
+  /** Move between separate states (rail or rail-to-rail, high or low) for these voltages. True if it moved. */
+  settle?(v: Float64Array, mem: Float64Array): boolean;
+  /** Current into each terminal, and its slopes: `g[t * terminals + u]` is how terminal t's current follows u's voltage. */
+  eval(v: Float64Array, mem: Float64Array, i: Float64Array, g: Float64Array): void;
+  /** The step is solved; remember what the next one needs. */
+  end?(v: Float64Array, mem: Float64Array): void;
+}
 
 export const WIRE_OHMS = 0.02;
 const GMIN = 1e-10;
@@ -36,13 +57,22 @@ export interface SolveState {
   vc: Float64Array;
   /** Inductor current per element index. */
   il: Float64Array;
+  /** For each "X" element: its terminal voltages, then its model's memory. */
+  mem: (Float64Array | undefined)[];
+  /** Newton passes the last solve took. */
+  passes?: number;
+  /** Solves that needed the slow, pivoting route. */
+  dense?: number;
   /** How to solve this circuit's matrix quickly; filled in by the first solve. */
   plan?: Plan;
 }
 
 export function makeState(elems: Elem[]): SolveState {
   const n = elems.length;
-  return { vd: new Float64Array(n), vd2: new Float64Array(n), vc: new Float64Array(n), il: new Float64Array(n) };
+  return {
+    vd: new Float64Array(n), vd2: new Float64Array(n), vc: new Float64Array(n), il: new Float64Array(n),
+    mem: elems.map((e) => (e.k === "X" ? new Float64Array(e.n.length + e.m.memory) : undefined)),
+  };
 }
 
 const VT = 0.02585;
@@ -65,6 +95,24 @@ function pnjlim(vnew: number, vold: number, vt: number, vcrit: number): number {
     }
   }
   return vnew;
+}
+
+/** What a capacitor looks like for one step: this conductance, in parallel with a current source. */
+function capG(e: { c: number; gth?: number }, dt: number): number {
+  const h = e.gth ? (dt * e.gth) / e.c : 0;
+  return h > 1e-6 ? e.gth! / Math.expm1(Math.min(h, 50)) : e.c / dt;
+}
+
+/** Work space for one "X" element during a solve. */
+interface Active {
+  idx: number;
+  e: Extract<Elem, { k: "X" }>;
+  /** Terminal voltages the current linear law was taken at, and those of the newest solution. */
+  at: Float64Array;
+  now: Float64Array;
+  mem: Float64Array;
+  i: Float64Array;
+  g: Float64Array;
 }
 
 /** Solve A x = b in place with partial pivoting. Returns false if singular. */
@@ -104,6 +152,31 @@ function gauss(A: Float64Array, b: Float64Array, n: number): boolean {
     b[r] = s / A[r * n + r];
   }
   return true;
+}
+
+/**
+ * Take an "X" element's law again at the newest voltages. True if the straight-line law it was
+ * solved with already gave the right currents there.
+ */
+function relinearise(a: Active, v: Float64Array, iter: number): boolean {
+  const { e, at, now, mem, i, g } = a, t = at.length;
+  for (let k = 0; k < t; k++) now[k] = v[e.n[k]];
+  const guess = new Float64Array(t);
+  for (let r = 0; r < t; r++) {
+    guess[r] = i[r];
+    for (let u = 0; u < t; u++) guess[r] += g[r * t + u] * (now[u] - at[u]);
+  }
+  let good = !e.m.settle?.(now, mem);
+  e.m.eval(now, mem, i, g);
+  for (let r = 0; r < t; r++) if (!(Math.abs(i[r] - guess[r]) <= 1e-7 + 1e-3 * Math.abs(i[r]))) good = false;
+  // Should Newton's method overshoot back and forth, take shorter steps.
+  const step = good || iter < 12 ? 1 : iter < 40 ? 0.5 : 0.2;
+  if (step === 1) at.set(now);
+  else {
+    for (let k = 0; k < t; k++) at[k] += step * (now[k] - at[k]);
+    e.m.eval(at, mem, i, g);
+  }
+  return good;
 }
 
 /** Plans for the circuits solved most recently, newest first. */
@@ -159,6 +232,7 @@ export function solve(nodeCount: number, elems: Elem[], state: SolveState, dt: n
   for (let k = 0; k < n; k++) G0[plan.diag[k]] += GMIN;
 
   const diodes: number[] = [];
+  const actives: Active[] = [];
   elems.forEach((e, idx) => {
     switch (e.k) {
       case "R":
@@ -172,7 +246,7 @@ export function solve(nodeCount: number, elems: Elem[], state: SolveState, dt: n
         stampI(I0, e.b, e.a, e.v / e.r);
         break;
       case "C": {
-        const g = e.c / dt;
+        const g = capG(e, dt);
         stampG(G0, idx, g);
         stampI(I0, e.b, e.a, g * state.vc[idx]);
         break;
@@ -187,6 +261,16 @@ export function solve(nodeCount: number, elems: Elem[], state: SolveState, dt: n
       case "Q":
         diodes.push(idx);
         break;
+      case "X": {
+        const t = e.n.length, mem = state.mem[idx]!;
+        const own = mem.subarray(t);
+        e.m.begin?.(own, dt);
+        const x: Active = { idx, e, at: mem.slice(0, t), now: new Float64Array(t), mem: own, i: new Float64Array(t), g: new Float64Array(t * t) };
+        e.m.settle?.(x.at, own);
+        e.m.eval(x.at, own, x.i, x.g);
+        actives.push(x);
+        break;
+      }
     }
   });
 
@@ -197,7 +281,7 @@ export function solve(nodeCount: number, elems: Elem[], state: SolveState, dt: n
   const vd = diodes.map((idx) => state.vd[idx]);
   const vd2 = diodes.map((idx) => state.vd2[idx]);
 
-  const maxIter = diodes.length ? 80 : 1;
+  const maxIter = diodes.length || actives.length ? 80 : 1;
   for (let iter = 0; iter < maxIter; iter++) {
     G.set(G0);
     rhs.set(I0);
@@ -230,10 +314,22 @@ export function solve(nodeCount: number, elems: Elem[], state: SolveState, dt: n
         });
       }
     });
+    for (const { idx, e, at, i, g } of actives) {
+      const s = slots[idx], t = at.length;
+      for (let r = 0; r < t; r++) {
+        let i0 = i[r];
+        for (let u = 0; u < t; u++) {
+          G[s[r * t + u]] += g[r * t + u];
+          i0 -= g[r * t + u] * at[u];
+        }
+        if (e.n[r] > 0) rhs[e.n[r] - 1] -= i0;
+      }
+    }
     A.set(G);
     x.set(rhs);
     if (!factorSolve(plan, A, x)) {
       x.set(rhs);
+      state.dense = (state.dense ?? 0) + 1;
       if (!solveDense(plan, G, x)) break;
     }
     for (let k = 0; k < n; k++) v[k + 1] = x[k];
@@ -256,9 +352,16 @@ export function solve(nodeCount: number, elems: Elem[], state: SolveState, dt: n
         vd2[j] = bc;
       }
     });
+    for (const a of actives) if (!relinearise(a, v, iter)) converged = false;
+    state.passes = iter + 1;
     if (converged) break;
   }
 
+  for (const { idx, e, now, mem } of actives) {
+    if (!now.every(Number.isFinite)) continue;
+    e.m.end?.(now, mem);
+    state.mem[idx]!.set(now);
+  }
   diodes.forEach((idx, j) => {
     state.vd[idx] = vd[j];
     state.vd2[idx] = vd2[j];
@@ -270,8 +373,16 @@ export function solve(nodeCount: number, elems: Elem[], state: SolveState, dt: n
   return v;
 }
 
+/** Current into each terminal of an "X" element, as last solved. */
+export function activeCurrents(e: Extract<Elem, { k: "X" }>, mem: Float64Array): Float64Array {
+  const t = e.n.length, i = new Float64Array(t);
+  e.m.eval(mem.subarray(0, t), mem.subarray(t), i, new Float64Array(t * t));
+  return i;
+}
+
 /** Current through an element, flowing from `a` to `b` inside the element. */
 export function currentOf(e: Elem, idx: number, v: Float64Array, state: SolveState, dt: number, vcPrev: number): number {
+  if (e.k === "X") return 0; // it has no single current; the part's own code reads what it needs
   if (e.k === "Q") return bjtCurrents(e, state.vd[idx], state.vd2[idx]).ic;
   const vab = v[e.a] - v[e.b];
   switch (e.k) {

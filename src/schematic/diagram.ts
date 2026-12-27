@@ -15,6 +15,8 @@ export interface Diagram {
   tags: (Tag & { name: string })[];
   nets: { id: string; name: string; kind: Net["kind"]; /** A pin to read the voltage from: "part.pin". */ probe: string; parts: string[]; /** Free spot for a reading, if there is one. */ at?: { x: number; y: number } }[];
   bounds: Rect;
+  /** Power symbols drawn over something else. */
+  clashes: number;
   /** How untidy it is; lower is better. */
   cost: number;
 }
@@ -146,10 +148,14 @@ function finish(list: Netlist, plan: Arrangement): Diagram {
     nets.push({ id: net.id, name: net.name, kind: net.kind, probe: `${net.terms[0].el.id}.${net.terms[0].term.id}`, parts: [...new Set(net.terms.map((t) => t.el.id))], at });
   }
 
+  // A power symbol that ended up where nobody kept room for it.
+  const marks = flags.map((f) => flagRect(f.kind, f.x, f.y, f.side, f.name));
+  const clashes = marks.reduce((n, m, i) => n + [...bodies, ...letters, ...marks.slice(i + 1)].filter((r) => overlaps(m, r)).length, 0);
+
   const wire = segs.reduce((n, s) => n + length(s.seg), 0);
-  const odd = items.filter((p) => p.el.sym === "npn" && (p.mirror || p.flip)).length;
-  const cost = wire + segs.length * 3 + router.crossings * 12 + tags.length * 30 + odd * 14 + (bounds.x1 - bounds.x0 + bounds.y1 - bounds.y0) * 0.7;
-  return { items, wires: segs, dots, flags, tags, nets, bounds, cost };
+  const odd = items.filter((p) => (p.el.sym === "npn" || p.el.sym === "nmos") && (p.mirror || p.flip)).length;
+  const cost = wire + segs.length * 3 + router.crossings * 12 + tags.length * 30 + clashes * 40 + odd * 14 + (bounds.x1 - bounds.x0 + bounds.y1 - bounds.y0) * 0.7;
+  return { items, wires: segs, dots, flags, tags, nets, bounds, clashes, cost };
 }
 
 const length = (s: Seg) => Math.abs(s.x1 - s.x0) + Math.abs(s.y1 - s.y0);

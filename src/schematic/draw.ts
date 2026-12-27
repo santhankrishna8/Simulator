@@ -48,6 +48,10 @@ function twoEnded(p: Placed): Prim[] {
       return [path(`M0 0 H18 ${ZIGZAG} H60`), path(LIGHT_IN, undefined, 1.3)];
     case "diode":
       return [path("M0 0 H60"), path("M21 -9 L39 0 L21 9 Z", INK), path("M39 -9 V9", undefined, 2.2)];
+    case "zener":
+      return [path("M0 0 H60"), path("M21 -9 L39 0 L21 9 Z", INK), path("M35 -12 L39 -9 V9 L43 12", undefined, 2.2)];
+    case "inductor":
+      return [path("M0 0 H12 a4.5 5.5 0 0 1 9 0 a4.5 5.5 0 0 1 9 0 a4.5 5.5 0 0 1 9 0 a4.5 5.5 0 0 1 9 0 H60")];
     case "led": {
       const tint = LED_COLORS[String(p.el.part.props.color)]?.lit ?? PAPER;
       return [path("M0 0 H60"), path("M21 -9 L39 0 L21 9 Z", tint), path("M39 -9 V9", undefined, 2.2), path(LIGHT_OUT, undefined, 1.3)];
@@ -91,6 +95,12 @@ function threeEnded(p: Placed): Prim[] {
       return [
         { t: "circle", x: p.x * 10 + (p.mirror ? -32 : 32), y: p.y * 10, r: 21, fill: PAPER, width: 1.4 },
         path("M0 0 H24"), path("M24 -12 V12", undefined, 3), path("M24 -5 L40 -16 V-40 M24 5 L40 16 V40"), path("M38.6 15 L31.4 14 L34.8 8.6 Z", INK, 1),
+      ];
+    case "nmos":
+      return [
+        { t: "circle", x: p.x * 10 + (p.mirror ? -32 : 32), y: p.y * 10, r: 21, fill: PAPER, width: 1.4 },
+        path("M0 0 H20 M20 -12 V12", undefined, 2), path("M25 -15 V-7 M25 -4 V4 M25 7 V15", undefined, 2.6),
+        path("M25 -11 H40 V-40 M25 0 H40 M25 11 H40 V40 M40 0 V11"), path("M26 0 L33 -4 V4 Z", INK, 1),
       ];
     case "pot":
       return [path(`M40 -40 V-14 ${ZIGZAG.replace(/l(-?\d+) (-?\d+)/g, (_, a, b) => `l${b} ${Number(a) * 1.17}`)} V40`), path("M0 0 H30"), path("M31 0 L22 -4.5 V4.5 Z", INK, 1)];

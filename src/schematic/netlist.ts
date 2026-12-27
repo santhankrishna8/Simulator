@@ -16,7 +16,7 @@ const JOINED: Partial<Record<string, string[][]>> = {
 
 /** Parts drawn between two points, with their pins in the symbol's order. */
 const TWO: Partial<Record<string, [string, string]>> = {
-  resistor: ["a", "b"], ldr: ["a", "b"], led: ["anode", "cathode"], diode: ["anode", "cathode"],
+  resistor: ["a", "b"], ldr: ["a", "b"], led: ["anode", "cathode"], diode: ["anode", "cathode"], zener: ["anode", "cathode"], inductor: ["a", "b"],
   capacitor: ["pos", "neg"], buzzer: ["pos", "neg"], motor: ["pos", "neg"], meter: ["v", "com"],
   battery9v: ["pos", "neg"], batteryAA2: ["pos", "neg"], batteryAA4: ["pos", "neg"], coincell: ["pos", "neg"],
   button: ["a1", "b1"],
@@ -24,12 +24,12 @@ const TWO: Partial<Record<string, [string, string]>> = {
 
 /** Parts with one connection at the side and one at each end: side, top, bottom. */
 const TRI: Partial<Record<string, [string, string, string]>> = {
-  npn: ["b", "c", "e"], pot: ["w", "a", "b"], switch: ["com", "p1", "p2"],
+  npn: ["b", "c", "e"], nmos: ["g", "d", "s"], pot: ["w", "a", "b"], switch: ["com", "p1", "p2"],
 };
 
 const PREFIX: Partial<Record<string, string>> = {
-  resistor: "R", ldr: "LDR", led: "LED", diode: "D", capacitor: "C", buzzer: "BZ", motor: "M", meter: "MT",
-  button: "SW", switch: "SW", npn: "Q", pot: "RV", relay: "K",
+  resistor: "R", ldr: "LDR", led: "LED", diode: "D", zener: "D", inductor: "L", capacitor: "C", buzzer: "BZ", motor: "M", meter: "MT",
+  button: "SW", switch: "SW", npn: "Q", nmos: "Q", pot: "RV", relay: "K",
   battery9v: "BAT", batteryAA2: "BAT", batteryAA4: "BAT", coincell: "BAT",
 };
 
@@ -93,6 +93,13 @@ function valueOf(p: Part): string {
     case "led": return String(p.props.color);
     case "diode": return "1N4007";
     case "npn": return "2N2222A";
+    case "zener": return `${p.props.volts} V zener`;
+    case "inductor": return formatSI(Number(p.props.henries), "H");
+    case "nmos": return "IRLZ44N";
+    case "regulator": return "7805";
+    case "opamp": return "MCP6002";
+    case "ne555": return "NE555";
+    case "logic": return { nand: "74HC00", and: "74HC08", or: "74HC32", xor: "74HC86" }[String(p.props.fn)] ?? "74HC";
     case "relay": return "5 V coil";
     case "ldr": return "light sensor";
     case "button": return "button";

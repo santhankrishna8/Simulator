@@ -1,3 +1,4 @@
+import { ANALOG_EXAMPLES } from "./analog/examples";
 import type { Doc, Part, Wire } from "./model";
 import { SKETCHES } from "./sketches.mjs";
 
@@ -117,6 +118,7 @@ export const EXAMPLES: Example[] = [
   ...circuitExamples(),
   ...arduinoExamples(),
   ...deviceExamples(),
+  ...ANALOG_EXAMPLES,
 ];
 
 /** Uno on the left of the breadboard. Ground goes to the bottom minus rail. */

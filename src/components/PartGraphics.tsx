@@ -10,6 +10,7 @@ import { KEYPAD } from "@/sim/pins";
 import { useStore } from "@/store";
 import { BarGraphGfx, L293dGfx, MatrixGfx, StepperGfx, TurnArrow } from "./OutputGraphics";
 import { ImuGfx, JoystickGfx, PirGfx, RotaryGfx, SoilGfx } from "./InputGraphics";
+import { AnalogGraphic } from "./AnalogGraphics";
 
 /** SVG units per grid unit (0.1 inch). */
 export const U = 10;
@@ -1180,5 +1181,6 @@ export function PartGraphic({ part, live }: GProps) {
     case "pir": return <PirGfx part={part} />;
     case "mpu6050": return <ImuGfx part={part} />;
     case "soil": return <SoilGfx part={part} />;
+    default: return <AnalogGraphic part={part} live={live} />;
   }
 }

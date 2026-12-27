@@ -50,6 +50,7 @@ describe("reads like a textbook", () => {
       const cross = d.wires.some((a) => d.wires.some((b) => a.net !== b.net && a.seg.y0 === a.seg.y1 && b.seg.x0 === b.seg.x1
         && b.seg.x0 > Math.min(a.seg.x0, a.seg.x1) && b.seg.x0 < Math.max(a.seg.x0, a.seg.x1) && a.seg.y0 > Math.min(b.seg.y0, b.seg.y1) && a.seg.y0 < Math.max(b.seg.y0, b.seg.y1)));
       expect(cross, e.id).toBe(false);
+      expect(d.clashes, `${e.id}: a power symbol on top of something`).toBe(0);
     }
   });
 

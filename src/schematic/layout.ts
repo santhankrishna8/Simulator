@@ -79,6 +79,9 @@ class Layout {
   /** Draw chains flat, ground and all, because many are stacked above each other. */
   flat = false;
 
+  /** Laying out one of several blocks that will stand above each other. */
+  stacked = false;
+
   constructor(readonly list: Netlist, readonly opts: LayoutOptions, readonly variant = 0) {}
 
   net(t: Terminal): Net | undefined {
@@ -139,8 +142,10 @@ class Layout {
       if (p.box && net?.kind === "signal") thin.push({ x0: Math.min(pin.x, pin.x + DX[pin.side] * 1.5), x1: Math.max(pin.x, pin.x + DX[pin.side] * 1.5), y0: pin.y - 0.1, y1: pin.y + 0.1 });
       if (!net || net.kind === "signal") continue;
       const rail = this.railWay(net, pin);
-      if (rail && !sheet.solid.some((r) => overlaps(r, rail))) thin.push(rail);
-      else solid.push(flagRect(net.kind, pin.x, pin.y, pin.side, net.name));
+      const open = rail && !sheet.solid.some((r) => overlaps(r, rail));
+      if (open) thin.push(rail);
+      // Blocks above or below may yet cut this one off from the rail, so it keeps room for a symbol too.
+      if (!open || this.stacked) solid.push(flagRect(net.kind, pin.x, pin.y, pin.side, net.name));
     }
     return { solid, thin };
   }
@@ -308,7 +313,7 @@ class Layout {
     const kind = (t: Terminal) => this.net(t)?.kind;
     let flip = kind(a) === "gnd" || kind(b) === "supply";
     // Ends that can be swapped follow the direction the drawing is going in.
-    if (el.sym !== "npn" && via !== side && (face === "D" || face === "U")) flip = (via === b) === (face === "D");
+    if (!isTransistor(el) && via !== side && (face === "D" || face === "U")) flip = (via === b) === (face === "D");
     const upper = flip ? b : a;
     const mirror = via !== side;
     const ox = via === side ? x : x + TRI, oy = via === side ? y : via === upper ? y + TRI : y - TRI;
@@ -386,8 +391,10 @@ class Layout {
     const w = box.w;
     const make = (dx: number, dy: number): Placed => ({ el, x: x + dx, y: y + dy, dir: "R", mirror: false, flip: false, box });
     let at = make(0, 0);
-    for (let d = 0; d < 300; d++) {
-      at = step === "x" ? make(d, 0) : make(0, d);
+    const under = Math.ceil(sheet.bounds().y1) + 8;
+    for (let d = 0; d < 700; d++) {
+      // Nothing free that way after 300 tries: somewhere below everything.
+      at = d >= 300 ? make(d % 20, under - y + Math.floor((d - 300) / 20) * 2) : step === "x" ? make(d, 0) : make(0, d);
       const c = this.claims(sheet, at);
       const moveBlocks = side.sheet.solid.map((r) => ({ x0: r.x0 + at.x + w, x1: r.x1 + at.x + w, y0: r.y0 + at.y, y1: r.y1 + at.y }));
       if (sheet.free([...c.solid, ...moveBlocks], c.thin) && this.apart(sheet, [at])) break;
@@ -416,14 +423,27 @@ class Layout {
     const rows: { term: Terminal; at: number }[] = [];
     pins = [...pins].sort((a, b) => a.term.label.localeCompare(b.term.label, "en", { numeric: true }));
     const rowOf = new Map<string, { x: number; y: number }>();
-    for (const group of this.groups(pins.map((p) => p.net))) {
+    const groups = this.groups(pins.map((p) => p.net)), outer = this.stacked;
+    for (const group of groups) {
+      this.stacked = outer || groups.length > 1;
       const u = this.unit(group);
+      this.stacked = outer;
       this.stack(sheet, u.sheet, u.ports, first, rowOf, u.rowOf);
+      // Keep the next row for a second pin on the same line.
+      for (const n of group) {
+        const more = pins.filter((p) => p.net === n).length - 1, y = rowOf.get(n.id)?.y;
+        if (more > 0 && y !== undefined) sheet.thin.push({ x0: 0, x1: 2, y0: y, y1: y + more * 2 + 0.3 });
+      }
     }
     let bottom = Math.max(first - 2, ...[...rowOf.values()].map((r) => r.y));
     for (const p of pins) {
       let y = rowOf.get(p.net.id)?.y;
-      if (y === undefined || rows.some((r) => r.at === y)) y = bottom = Math.max(bottom + 2, first);
+      const free = (at: number) => at >= first && !rows.some((r) => Math.abs(r.at - at) < 2) && ![...rowOf].some(([id, r]) => id !== p.net.id && Math.abs(r.y - at) < 2)
+        && sheet.free([], [{ x0: 0, x1: 2, y0: at - 0.3, y1: at + 0.3 }]);
+      // A second pin on the same line goes next to the first, if there is room.
+      if (y !== undefined && rows.some((r) => r.at === y)) y = [y + 2, y - 2].find(free);
+      if (y !== undefined) bottom = Math.max(bottom, y);
+      if (y === undefined) y = bottom = Math.max(bottom + 2, first);
       rows.push({ term: p.term, at: y });
     }
     return { sheet, pins: rows, rowOf };
@@ -698,7 +718,7 @@ class Layout {
       } else if (el.kind === "tri" && el.terms.some((t) => powered(t, "supply") || powered(t, "gnd"))) {
         out.push((s) => {
           const flip = powered(el.terms[1], "gnd") || powered(el.terms[2], "supply");
-          const [placed] = this.fit(s, () => [{ el, x: 0, y: 0, dir: "R", mirror: el.sym !== "npn", flip }], "x").items;
+          const [placed] = this.fit(s, () => [{ el, x: 0, y: 0, dir: "R", mirror: !isTransistor(el), flip }], "x").items;
           for (const pin of shapeOf(placed).pins) {
             const n = this.net(pin.term);
             if (n?.kind === "signal") this.grow(s, n, pin.x, pin.y, pin.side === "L" ? "R" : pin.side);
@@ -721,7 +741,9 @@ class Layout {
 /* ---------- the whole drawing ---------- */
 
 const isInput = (el: Element) => CATALOG[el.part.type].category === "Input" || el.type === "pot";
-const isOutput = (el: Element) => ["led", "motor", "npn"].includes(el.type) || (el.kind !== "two" && CATALOG[el.part.type].category === "Output") || el.type === "buzzer";
+/** Drawn the usual way up and round: control on the left, ground end down. */
+const isTransistor = (el: Element) => el.sym === "npn" || el.sym === "nmos";
+const isOutput = (el: Element) => ["led", "motor", "npn", "nmos"].includes(el.type) || (el.kind !== "two" && CATALOG[el.part.type].category === "Output") || el.type === "buzzer";
 
 /** Sets of parts joined by signals. Parts that share only power are separate circuits. */
 function circuits(list: Netlist, layout: Layout): Element[][] {

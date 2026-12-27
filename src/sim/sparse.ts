@@ -10,7 +10,7 @@ import type { Elem } from "./solver";
  */
 export interface Plan {
   n: number;
-  /** Where each element lands. Two-terminal parts use aa, bb, ab, ba; a transistor all nine pairs of c, b, e. */
+  /** Where each element lands. Two-terminal parts use aa, bb, ab, ba; a transistor all nine pairs of c, b, e, and an "X" part every pair of its nodes. */
   slots: Int32Array[];
   /** Number of stored values. One extra "trash" slot at this index absorbs everything touching ground. */
   size: number;
@@ -30,7 +30,7 @@ export interface Plan {
   cols: Int32Array;
 }
 
-const nodesOf = (e: Elem): number[] => (e.k === "Q" ? [e.c, e.b, e.e] : [e.a, e.b]);
+const nodesOf = (e: Elem): number[] => (e.k === "Q" ? [e.c, e.b, e.e] : e.k === "X" ? e.n : [e.a, e.b]);
 
 export function makePlan(nodeCount: number, elems: Elem[]): Plan {
   const n = nodeCount - 1;
@@ -40,12 +40,19 @@ export function makePlan(nodeCount: number, elems: Elem[]): Plan {
     for (const a of nodes) for (const b of nodes) if (a > 0 && b > 0 && a !== b) links[a - 1].add(b - 1);
   }
 
+  // A gate or an op-amp input steers large currents while carrying none, so its own row makes a poor
+  // pivot. Leaving those nodes to the end keeps the pivots sound without any reordering of rows.
+  const last = new Uint8Array(n);
+  for (const e of elems) if (e.k === "X") for (const t of e.m.sense) if (e.n[t] > 0) last[e.n[t] - 1] = 1;
+
   const order = new Int32Array(n);
   const later: Int32Array[] = [];
   const gone = new Uint8Array(n);
   for (let k = 0; k < n; k++) {
     let best = -1;
-    for (let i = 0; i < n; i++) if (!gone[i] && (best < 0 || links[i].size < links[best].size)) best = i;
+    for (let i = 0; i < n; i++) {
+      if (!gone[i] && (best < 0 || last[i] < last[best] || (last[i] === last[best] && links[i].size < links[best].size))) best = i;
+    }
     gone[best] = 1;
     order[k] = best;
     const rest = [...links[best]];
@@ -84,8 +91,8 @@ export function makePlan(nodeCount: number, elems: Elem[]): Plan {
   const size = rows.length;
   const at = (a: number, b: number) => (a > 0 && b > 0 ? slot(a - 1, b - 1) : size);
   const slots = elems.map((e) => {
-    if (e.k !== "Q") return Int32Array.of(at(e.a, e.a), at(e.b, e.b), at(e.a, e.b), at(e.b, e.a));
-    const t = [e.c, e.b, e.e];
+    if (e.k !== "Q" && e.k !== "X") return Int32Array.of(at(e.a, e.a), at(e.b, e.b), at(e.a, e.b), at(e.b, e.a));
+    const t = nodesOf(e);
     return Int32Array.from(t.flatMap((r) => t.map((c) => at(r, c))));
   });
   return { n, slots, size, diag, order, later, below, right, update, rows: Int32Array.from(rows), cols: Int32Array.from(cols) };
@@ -93,7 +100,9 @@ export function makePlan(nodeCount: number, elems: Elem[]): Plan {
 
 /** The wiring of a circuit as plain numbers, to tell whether a plan still fits. */
 export function signature(nodeCount: number, elems: Elem[]): Int32Array {
-  const sig = new Int32Array(1 + elems.length * 3);
+  let size = 1;
+  for (const e of elems) size += e.k === "X" ? 1 + e.n.length : 3;
+  const sig = new Int32Array(size);
   sig[0] = nodeCount;
   let at = 1;
   for (const e of elems) {
@@ -101,6 +110,9 @@ export function signature(nodeCount: number, elems: Elem[]): Int32Array {
       sig[at++] = e.c;
       sig[at++] = e.b;
       sig[at++] = e.e;
+    } else if (e.k === "X") {
+      sig[at++] = -1 - e.n.length;
+      for (const t of e.n) sig[at++] = t;
     } else {
       sig[at++] = e.a;
       sig[at++] = e.b;

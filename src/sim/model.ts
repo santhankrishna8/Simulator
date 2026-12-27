@@ -1,4 +1,6 @@
 import { BATTERIES, CATALOG, HOLE_BY_ID, LED_COLORS, type PartType, type PinDef } from "./catalog";
+import { buildAnalog } from "./analog/bench";
+import type { AnalogNet } from "./analog/part";
 import { DEVICE_SUPPLY, KEYPAD, UNO_PIN_IDS } from "./pins";
 import { l293dElems } from "./l293d";
 import type { Elem } from "./solver";
@@ -174,6 +176,9 @@ export interface Compiled {
   links: Map<string, string[]>;
   devices: Map<string, DeviceHandle>;
   uno?: UnoHandle;
+  /** Parts that bring their own netlist; their elements are the last ones, from `analogFrom` on. */
+  analog: AnalogNet[];
+  analogFrom: number;
   nodeCount: number;
   elems: Elem[];
   /** Node index for a part pin ("partId.pinId") or a breadboard strip ("boardId#strip"). */
@@ -513,6 +518,9 @@ export function compile(doc: Doc, rt: Runtime): Compiled {
     }
   }
 
+  const analogFrom = elems.length;
+  const analog = buildAnalog(doc.parts, rt.burned, N, extra, elems);
+
   // Logic nets: pins joined by wires and breadboard strips are one signal, so a device's input can
   // be matched to the Uno pin that drives it. A series resistor up to 1 kΩ (a protection resistor)
   // does not break the match.
@@ -571,6 +579,8 @@ export function compile(doc: Doc, rt: Runtime): Compiled {
     links,
     devices,
     uno: unoHandle,
+    analog,
+    analogFrom,
     nodeCount: count,
     elems,
     nodeOf,

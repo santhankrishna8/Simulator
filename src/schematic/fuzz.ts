@@ -22,7 +22,7 @@ function dice(seed: number) {
   };
 }
 
-const COMMON = ["resistor", "led", "button", "npn", "pot", "capacitor", "switch", "diode"];
+const COMMON = ["resistor", "led", "button", "npn", "pot", "capacitor", "switch", "diode", "nmos", "zener", "inductor"];
 
 export function fuzz(board: boolean, seed: number): Doc {
   const types = CATALOG_LIST.map((d) => d.type).filter((t) => t !== "breadboard" && t !== "uno");

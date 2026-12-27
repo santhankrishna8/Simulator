@@ -1,3 +1,5 @@
+import { AnalogBench, isAnalog } from "./analog/bench";
+import type { Kick } from "./analog/part";
 import { BATTERIES, HOLE_BY_ID, formatSI } from "./catalog";
 import {
   Device, Dht11, HcSr04, I2cDevice, Keypad, Lcd1602, NeoPixel, Oled, Rtc, Servo, ShiftReg, type DeviceCtx, type DeviceLive,
@@ -11,7 +13,7 @@ import { compile, type Compiled, type Doc, type PinRef, type Runtime, type UnoHa
 import { DEVICE_SUPPLY, I2C_SCL, I2C_SDA, isDevice } from "./pins";
 import { Stepper } from "./outputs";
 import { ScopeBuf, scopeView, type ScopeStats } from "./scope";
-import { bjtCurrents, currentOf, makeState, solve } from "./solver";
+import { bjtCurrents, currentOf, makeState } from "./solver";
 
 export interface PartLive extends DeviceLive {
   /** Voltage across the part's main terminals. */
@@ -156,6 +158,8 @@ export class Engine {
   private scopes = new Map<string, ScopeBuf>();
   /** Per-part LED-style channel currents from the latest step (the LCD's backlight). */
   private chanNow = new Map<string, Record<string, number>>();
+  /** Zeners, MOSFETs, chips and the like, which look after themselves. */
+  private analog = new AnalogBench();
   private burnWhy = new Map<string, "spike" | "current" | "heat" | "reverse">();
 
   /* ----- the Uno's chip ----- */
@@ -355,6 +359,7 @@ export class Engine {
     this.soon = [];
     this.chanNow.clear();
     this.scopes.clear();
+    this.analog.clear();
   }
 
 
@@ -551,6 +556,7 @@ export class Engine {
     for (const k of [...this.stress.keys()]) if (mine(k)) this.stress.delete(k);
     this.heat.delete(partId);
     this.burnWhy.delete(partId);
+    this.analog.replace(partId);
   }
 
   /** Overcurrent wear for an LED: instant failure past 120 mA, gradual above 30 mA. */
@@ -570,8 +576,11 @@ export class Engine {
     let c: Compiled = compile(doc, rt);
     this.syncDevices(doc, c, pressed);
     let state = makeState(c.elems);
+    this.analog.frame(c);
     const load = () => {
+      this.analog.load(c, state);
       c.elems.forEach((e, idx) => {
+        if (idx >= c.analogFrom) return;
         if (e.k === "C") state.vc[idx] = this.capV.get(e.part) ?? 0;
         else if (e.k === "D") state.vd[idx] = this.diodeV.get(`${e.part}:${e.tag ?? ""}`) ?? 0;
         else if (e.k === "L") state.il[idx] = this.coilI.get(e.part) ?? 0;
@@ -617,7 +626,7 @@ export class Engine {
         t.e.r = supply >= 2.7 ? 25 : 1e9;
       }
       const vcPrev = Float64Array.from(state.vc);
-      v = solve(c.nodeCount, c.elems, state, dt);
+      v = this.analog.solve(c, state, dt, this.time);
       for (const t of tmp36s) {
         const at = (n: number | undefined) => (n === undefined ? 0 : (v[n] ?? 0));
         this.tmp36Supply.set(t.id, at(t.vcc) - at(t.gnd));
@@ -625,9 +634,10 @@ export class Engine {
       this.time += dt;
       if (c.uno) this.uV = { v5: v[c.uno.n5v], vin: v[c.uno.nVin], reset: v[c.uno.nReset] };
       let burnedNow = false;
-      const kicks: number[] = [];
+      const kicks: Kick[] = [];
 
       c.elems.forEach((e, idx) => {
+        if (idx >= c.analogFrom) return;
         const i = currentOf(e, idx, v, state, dt, vcPrev[idx]);
         if (e.k === "W") {
           wireI[e.wire] = i;
@@ -665,7 +675,7 @@ export class Engine {
           // time step hides the size of that spike, so detect the event itself.
           const before = this.coilI.get(e.part) ?? 0;
           const now = state.il[idx];
-          if (Math.abs(before) >= 0.005 && Math.abs(now) <= 0.2 * Math.abs(before)) kicks.push(Math.max(v[e.a], v[e.b]));
+          if (Math.abs(before) >= 0.005 && Math.abs(now) <= 0.2 * Math.abs(before)) kicks.push({ top: Math.max(v[e.a], v[e.b]), joules: 0.5 * e.l * before * before });
           this.coilI.set(e.part, now);
           return;
         }
@@ -720,16 +730,19 @@ export class Engine {
         }
       });
 
-      for (const top of kicks) {
+      this.analog.kicks(c, v, state, dt, kicks);
+      for (const { top, sure } of kicks) {
         for (const q of c.elems) {
           if (q.k !== "Q" || this.burned.has(q.part)) continue;
-          if (Math.abs(v[q.c] - top) < 2 && v[q.c] - v[q.e] > 15) {
+          if (Math.abs(v[q.c] - top) < 2 && v[q.c] - v[q.e] > (sure ? 1 : 15)) {
             this.burned.add(q.part);
             this.burnWhy.set(q.part, "spike");
             burnedNow = true;
           }
         }
       }
+
+      if (this.analog.step(c, v, state, dt, this.time, this.burned, kicks)) burnedNow = true;
 
       for (const sp of scopeParts) {
         const g = c.nodeOf.get(`${sp.id}.gnd`), a = c.nodeOf.get(`${sp.id}.ch1`), b = c.nodeOf.get(`${sp.id}.ch2`);
@@ -742,6 +755,7 @@ export class Engine {
 
       if (burnedNow) {
         // A part just failed open; rebuild the netlist without it.
+        this.analog.save(c, state);
         c = compile(doc, rt);
         this.syncDevices(doc, c, pressed);
         v = new Float64Array(c.nodeCount);
@@ -749,6 +763,7 @@ export class Engine {
         load();
       }
     }
+    this.analog.save(c, state);
     // Currents are averaged over the frame, so a PWM-dimmed LED shows its mean current.
     const partI = new Map<string, number>();
     iSum.forEach((sum, id) => partI.set(id, sum / steps));
@@ -1224,6 +1239,12 @@ export class Engine {
           parts[id] = { v: vd, i, p: 0, reading: formatSI(Math.abs(value) < (amps ? 1e-6 : 1e-4) ? 0 : value, amps ? "A" : "V", 4) };
           break;
         }
+        default:
+          if (isAnalog(part.type)) {
+            const r = this.analog.report(c, id, v, state, dt, this.time);
+            parts[id] = r.live;
+            warnings.push(...r.warnings);
+          }
       }
     }
 

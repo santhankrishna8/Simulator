@@ -1,3 +1,5 @@
+import { ANALOG_DEFS } from "./analog/catalog";
+
 /**
  * Parts catalog. All geometry is in grid units, where 1 unit = 0.1 inch
  * (2.54 mm), the pitch of a breadboard. Parts are drawn to that scale.
@@ -44,7 +46,14 @@ export type PartType =
   | "rotary"
   | "pir"
   | "mpu6050"
-  | "soil";
+  | "soil"
+  | "zener"
+  | "inductor"
+  | "nmos"
+  | "regulator"
+  | "opamp"
+  | "ne555"
+  | "logic";
 
 export interface PinDef {
   id: string;
@@ -1071,6 +1080,7 @@ const defs: PartDef[] = [
       limits: "Each sensor, and each kind of soil, reads differently: note the number in air and in a glass of water, and use those two in the sketch. Here the voltage falls evenly between the two; a real one does so only roughly. Keep the parts at the top dry: only the blade is waterproof.",
     },
   },
+  ...ANALOG_DEFS,
 ];
 
 export const CATALOG: Record<PartType, PartDef> = Object.fromEntries(defs.map((d) => [d.type, d])) as Record<

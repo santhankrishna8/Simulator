@@ -1,4 +1,5 @@
 import { BATTERIES, CATALOG, HOLE_BY_ID, ROW_LETTERS, formatSI, resistorBands, type PartType } from "@/sim/catalog";
+import { ANALOG_REAL, analogChecks } from "@/sim/analog/guide";
 import { WIRE_COLORS, holeMap, pinPos, type Doc, type Part, type PinRef } from "@/sim/model";
 
 export interface BomLine {
@@ -78,6 +79,7 @@ const REAL: Partial<Record<PartType, (p: Part) => { name: string; note?: string 
   pir: () => ({ name: "HC-SR501 PIR motion sensor", note: "3 pins; lift off the white dome to see their names, as the order varies" }),
   mpu6050: () => ({ name: "MPU-6050 accelerometer and gyroscope module (GY-521)", note: "8 pins, of which you need VCC, GND, SCL and SDA; the pins often need soldering" }),
   soil: () => ({ name: "Capacitive soil moisture sensor (v1.2 or similar)", note: "3-wire cable included with most; the two-pronged resistive kind is cheaper but soon corrodes" }),
+  ...ANALOG_REAL,
 };
 
 function partName(p: Part): { name: string; note?: string } {
@@ -157,6 +159,7 @@ export function buildGuide(doc: Doc): Guide {
   if (has("mpu6050")) checks.push("Lay the accelerometer flat to test it: Z should read about 16384 and X and Y near 0. A real one is off by a few hundred, so note what yours shows and subtract it.");
   if (has("mpu6050") && has("rtc")) checks.push("The accelerometer and the clock module both use I²C address 0x68. Join the accelerometer's AD0 pin to 3.3V, not 5V, to move it to 0x69.");
   if (has("soil")) checks.push("Push the soil sensor in only up to the line on its blade, and keep the electronics above it dry. Before relying on it, note its reading in air and in a glass of water, and put those two numbers in the sketch.");
+  checks.push(...analogChecks(has));
   if (parts.some((p) => p.type in BATTERIES)) checks.push("Connect the battery last, after you have checked everything else. Never join the two battery leads directly: that is a short circuit and the battery will get hot.");
   if (onBoard && doc.wires.some((w) => onBoard(w.a) && onBoard(w.b))) checks.push("Press each wire and part firmly into its hole. A loose lead is the most common reason a circuit does not work.");
   checks.push("Before you power it on, compare every wire with this list, one at a time, and tick it off.");
