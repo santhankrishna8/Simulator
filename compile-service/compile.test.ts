@@ -87,6 +87,11 @@ describe.skipIf(!existsSync(`${ROOT}/build/core.a`))("avr-gcc", () => {
     expect(r.ok).toBe(true);
   });
 
+  it("links the Stepper library", async () => {
+    const r = await compile("#include <Stepper.h>\nStepper m(2048, 8, 10, 9, 11);\nvoid setup(){ m.setSpeed(10); }\nvoid loop(){ m.step(1); }\n");
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+  });
+
   it("accepts library includes written with quotes", async () => {
     const r = await compile('#include "Servo.h"\nServo s;\nvoid setup(){ s.attach(9); }\nvoid loop(){}\n');
     expect(r.ok).toBe(true);

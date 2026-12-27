@@ -39,6 +39,7 @@ const LIBRARIES = {
   "Adafruit_NeoPixel.h": "Adafruit_NeoPixel",
   "Keypad.h": "Keypad",
   "RTClib.h": "RTClib",
+  "Stepper.h": "Stepper",
 };
 
 // Libraries that use others: including one brings the rest.

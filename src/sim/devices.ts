@@ -8,6 +8,7 @@ import type { I2cSlave } from "./i2c";
 import { Ssd1306, type OledLive } from "./ssd1306";
 import { CPU_HZ, type PinMode } from "./mcu";
 import { Ds3231 } from "./ds3231";
+import type { MatrixLive } from "./max7219";
 import { KEYPAD } from "./pins";
 
 export type { LcdLive };
@@ -20,6 +21,18 @@ export interface DeviceLive {
   /** Colour of each light on a strip, 0..255 per channel. */
   pixels?: [number, number, number][];
   extra?: Record<string, string>;
+  matrix?: MatrixLive;
+  /** Brightness 0..1 of each indicator light. */
+  channels?: Record<string, number>;
+}
+
+/** Something a device wants the person to know. `key` tells its warnings apart. */
+export interface DeviceWarning {
+  key: string;
+  level: "danger" | "warn" | "info";
+  title: string;
+  why: string;
+  fix: string;
 }
 
 export interface DeviceCtx {
@@ -38,6 +51,8 @@ export interface DeviceEnv {
   dt: number;
   /** Supply minus ground, in volts. */
   vcc: number;
+  /** Current through one of the device's switches, in amps. */
+  amps(name: string): number;
   /** Total current drawn from the backlight diode, for the LCD. */
   backlightAmps: number;
 }
@@ -80,6 +95,11 @@ export abstract class Device {
     void vcc;
     return { v: this.outputs[pin] ? 5 : 0, r: this.powered ? 50 : OPEN };
   }
+  /** Resistance of one of the switches inside the device. */
+  ohms(name: string): number {
+    void name;
+    return OPEN;
+  }
   /** Advance analog behaviour (motion, power) by one solver step. */
   step(env: DeviceEnv): void {
     void env;
@@ -89,6 +109,10 @@ export abstract class Device {
   /** Ohms across the device's supply pins. */
   abstract load(): number;
   abstract live(): DeviceLive;
+  /** Problems to show while the device has power. */
+  warnings(): DeviceWarning[] {
+    return [];
+  }
 }
 
 /* ---------- Servo (SG90 class) ---------- */

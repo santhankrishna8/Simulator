@@ -3,9 +3,12 @@ import {
   Device, Dht11, HcSr04, I2cDevice, Keypad, Lcd1602, NeoPixel, Oled, Rtc, Servo, ShiftReg, type DeviceCtx, type DeviceLive,
 } from "./devices";
 import type { I2cSlave } from "./i2c";
+import { L293d } from "./l293d";
+import { Matrix8x8 } from "./max7219";
 import { CPU_HZ, Mcu, UNO_PIN_IDS, makeEeprom, parseHex, type PinMode } from "./mcu";
 import { compile, type Compiled, type Doc, type PinRef, type Runtime, type UnoHandle } from "./model";
 import { DEVICE_SUPPLY, I2C_SCL, I2C_SDA, isDevice } from "./pins";
+import { Stepper } from "./outputs";
 import { ScopeBuf, scopeView, type ScopeStats } from "./scope";
 import { bjtCurrents, currentOf, makeState, solve } from "./solver";
 
@@ -108,6 +111,9 @@ const DEVICE_INFO: Record<string, { name: string; volts: string; make: new (ctx:
   shiftreg: { name: "Shift register", volts: "2 to 6", make: ShiftReg },
   rtc: { name: "Clock module", volts: "2.3 to 5.5", make: Rtc },
   keypad: { name: "Keypad", volts: "no", make: Keypad },
+  stepper: { name: "Stepper motor", volts: "about 5", make: Stepper },
+  l293d: { name: "Motor driver", volts: "4.5 to 7", make: L293d },
+  matrix8x8: { name: "LED matrix", volts: "4 to 5.5", make: Matrix8x8 },
 };
 
 const OFF = 1e9; // ohms: an unpowered or high-impedance pin
@@ -423,6 +429,7 @@ export class Engine {
         e.v = d.v;
         e.r = d.r;
       });
+      h.switches?.forEach((e, name) => (e.r = dev.ohms(name)));
     });
   }
 
@@ -453,7 +460,11 @@ export class Engine {
       let backlightAmps = 0;
       const dm = this.chanNow.get(id)?.bl;
       if (dm !== undefined) backlightAmps = dm;
-      dev.step({ v: pinV, dt, vcc, backlightAmps });
+      const amps = (name: string) => {
+        const e = h.switches?.get(name);
+        return e ? (v[e.a] - v[e.b]) / e.r : 0;
+      };
+      dev.step({ v: pinV, dt, vcc, amps, backlightAmps });
     });
   }
 
@@ -592,7 +603,7 @@ export class Engine {
         if (e.k === "C") this.capV.set(id, state.vc[idx]);
         if (e.k === "D") this.diodeV.set(`${id}:${e.tag ?? ""}`, state.vd[idx]);
 
-        if (e.k === "D" && e.tag && (part.type === "rgbled" || part.type === "sevenseg" || part.type === "lcd1602")) {
+        if (e.k === "D" && e.tag && (part.type === "rgbled" || part.type === "sevenseg" || part.type === "bargraph" || part.type === "lcd1602")) {
           const ch = chanSum.get(id) ?? {};
           ch[e.tag] = (ch[e.tag] ?? 0) + i;
           chanSum.set(id, ch);
@@ -922,7 +933,10 @@ export class Engine {
         case "neopixel":
         case "shiftreg":
         case "rtc":
-        case "oled": {
+        case "oled":
+        case "stepper":
+        case "l293d":
+        case "matrix8x8": {
           const dev = this.devices.get(id);
           const sup = DEVICE_SUPPLY[part.type];
           const supply = nv(id, sup.vcc) - nv(id, sup.gnd);
@@ -965,6 +979,8 @@ export class Engine {
                 fix: "In setup(), call lcd.begin(16, 2) with the pins used in LiquidCrystal lcd(rs, e, d4, d5, d6, d7).",
               });
             }
+          } else if (dev) {
+            for (const { key, ...w } of dev.warnings()) warnings.push({ id: `${key}-${id}`, part: id, ...w });
           }
           break;
         }
@@ -1013,8 +1029,9 @@ export class Engine {
           break;
         }
         case "rgbled":
+        case "bargraph":
         case "sevenseg": {
-          const names = part.type === "rgbled" ? ["r", "g", "b"] : ["a", "b", "c", "d", "e", "f", "g", "dp"];
+          const names = part.type === "rgbled" ? ["r", "g", "b"] : part.type === "bargraph" ? ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"] : ["a", "b", "c", "d", "e", "f", "g", "dp"];
           const sums = chanSum.get(id) ?? {};
           const channels: Record<string, number> = {};
           let total = 0;
@@ -1030,17 +1047,25 @@ export class Engine {
                 id: `chhot-${id}-${ch}`, level: "warn", part: id,
                 title: `${part.type === "rgbled" ? ({ r: "Red", g: "Green", b: "Blue" } as Record<string, string>)[ch] : `Segment ${ch.toUpperCase()}`} is over its limit`,
                 why: `${formatSI(cur, "A")} is flowing; each LED here is rated for about 20 mA.`,
-                fix: "Increase that colour's series resistor.",
+                fix: part.type === "bargraph" ? "Increase that segment's series resistor." : "Increase that colour's series resistor.",
               });
             }
           }
           parts[id] = { v: 0, i: total, p: 0, channels, burned: dead.length > 0 };
+          if (part.type === "bargraph" && names.some((n) => nv(id, `k${n}`) - nv(id, `a${n}`) > 1)) {
+            warnings.push({
+              id: `barrev-${id}`, level: "info", part: id,
+              title: "The bar graph is in backwards",
+              why: "The voltage is pushing from cathode to anode, and an LED only conducts the other way. The two sides look the same on a real one, so this is easily done.",
+              fix: "Turn the bar graph round so the anodes face the pins that light them.",
+            });
+          }
           if (dead.length) {
             warnings.push({
               id: `chburn-${id}`, level: "danger", part: id,
-              title: `${part.type === "rgbled" ? "RGB LED" : "Display"}: ${dead.join(", ")} burnt out`,
+              title: `${part.type === "rgbled" ? "RGB LED" : part.type === "bargraph" ? "Bar graph segment" : "Display"}: ${dead.join(", ")} burnt out`,
               why: "Too much current flowed through it. Each colour or segment is a separate LED and needs its own series resistor.",
-              fix: "Fit a new part and add a 220 Ω to 330 Ω resistor in series with every anode.",
+              fix: `Fit a new part and add a 220 Ω to 330 Ω resistor in series with every ${part.type === "bargraph" ? "segment" : "anode"}.`,
             });
           }
           break;

@@ -4,6 +4,7 @@
  * each output pin is driving.
  */
 import { I2cBus } from "./i2c";
+import { SpiPins } from "./spi";
 import {
   AVRADC, AVRClock, AVREEPROM, AVRIOPort, AVRSPI, AVRTimer, AVRTWI, AVRUSART, AVRWatchdog, CPU, EEPROMMemoryBackend, PinState,
   adcConfig, avrInstruction, eepromConfig, portBConfig, portCConfig, portDConfig,
@@ -76,6 +77,9 @@ export class Mcu {
    */
   onDrive: ((pin: number, mode: PinMode) => void) | null = null;
   private readonly modes: PinMode[] = new Array(20).fill("input");
+  private readonly spi: SpiPins;
+  /** What the circuit presents on MISO (pin 12). */
+  private misoHigh = false;
   /** The watchdog timed out: the chip has stopped, and must be replaced by a fresh one. */
   watchdogFired = false;
   private readonly emitted: (boolean | undefined)[] = new Array(20).fill(undefined);
@@ -114,7 +118,7 @@ export class Mcu {
     new AVRTimer(this.cpu, timer0Config);
     new AVRTimer(this.cpu, timer1Config);
     new AVRTimer(this.cpu, timer2Config);
-    new AVRSPI(this.cpu, spiConfig, CPU_HZ);
+    this.spi = new SpiPins(this.cpu, new AVRSPI(this.cpu, spiConfig, CPU_HZ), this.ports.B, () => this.misoHigh);
     const twi = new AVRTWI(this.cpu, twiConfig, CPU_HZ);
     this.i2c = new I2cBus(twi, (cycles, fn) => this.schedule(cycles, fn), CPU_HZ);
     twi.eventHandler = this.i2c;
@@ -154,6 +158,8 @@ export class Mcu {
   /** What the sketch has the pin configured to do right now. */
   pinMode(pin: number): PinMode {
     const { port, bit } = pinToPort(pin);
+    // The SPI hardware makes MISO an input, whatever the sketch set.
+    if (pin === 12 && this.spi?.master) return this.cpu.data[portBConfig.PORT] & (1 << bit) ? "pullup" : "input";
     switch (this.ports[port].pinState(bit)) {
       case PinState.High: return "high";
       case PinState.Low: return "low";
@@ -165,6 +171,7 @@ export class Mcu {
   /** The level the circuit presents to a pin that is configured as an input. */
   setInput(pin: number, high: boolean) {
     const { port, bit } = pinToPort(pin);
+    if (pin === 12) this.misoHigh = high;
     this.ports[port].setPin(bit, high);
   }
 

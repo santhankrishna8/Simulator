@@ -35,7 +35,11 @@ export type PartType =
   | "ldr"
   | "buzzer"
   | "motor"
-  | "meter";
+  | "meter"
+  | "stepper"
+  | "l293d"
+  | "matrix8x8"
+  | "bargraph";
 
 export interface PinDef {
   id: string;
@@ -851,6 +855,98 @@ const defs: PartDef[] = [
       wiring:
         "Voltage: touch the probes across a part, in parallel. Current: break the circuit and put the meter in the gap, in series.",
       limits: "In current mode the meter is nearly a plain wire. Putting it across a battery is a short circuit.",
+    },
+  },
+  {
+    type: "stepper",
+    name: "Stepper motor",
+    category: "Output",
+    blurb: "28BYJ-48 with ULN2003 driver board",
+    pins: [
+      { id: "in1", x: 0, y: 0, label: "IN1" },
+      { id: "in2", x: 1, y: 0, label: "IN2" },
+      { id: "in3", x: 2, y: 0, label: "IN3" },
+      { id: "in4", x: 3, y: 0, label: "IN4" },
+      { id: "gnd", x: 5, y: 0, label: "− (GND)" },
+      { id: "vcc", x: 6, y: 0, label: "+ (5 V)" },
+    ],
+    box: { x: -4, y: -28, w: 14, h: 28.6 },
+    defaults: {},
+    props: [],
+    learn: {
+      what: "A motor that turns in small, equal steps, so a sketch can move it by an exact amount without a sensor. Four coils pull its rotor round in turn, and gears inside slow it down 64 times: 2048 full steps make one turn of the shaft. The driver board switches the coils, as they need far more current than a pin can give.",
+      wiring: "− to GND, + to 5V, and IN1 to IN4 to four digital pins such as 8 to 11. In a sketch, #include <Stepper.h> and make a Stepper motor(2048, 8, 10, 9, 11). Note the order: IN1, IN3, IN2, IN4. Then call setSpeed(10) and step(2048). A negative number turns it the other way.",
+      limits: "It keeps up with about 500 full steps a second, which is 15 turns a minute. Any faster and it stalls, though the sketch cannot tell. Two coils on draw about 170 mA, even when it is holding still. The real gears are 63.68 to 1, so a real shaft needs about 2038 steps for a turn; here it is exactly 2048. The load on the shaft and slow speeding-up are not simulated.",
+    },
+  },
+  {
+    type: "l293d",
+    name: "Motor driver",
+    category: "Output",
+    blurb: "L293D, runs motors both ways",
+    pins: [
+      { id: "en1", x: 0, y: 0, label: "EN1,2 (outputs 1 and 2 on when high)" },
+      { id: "a1", x: 1, y: 0, label: "1A (input 1)" },
+      { id: "y1", x: 2, y: 0, label: "1Y (output 1)" },
+      { id: "gnd1", x: 3, y: 0, label: "GND" },
+      { id: "gnd2", x: 4, y: 0, label: "GND" },
+      { id: "y2", x: 5, y: 0, label: "2Y (output 2)" },
+      { id: "a2", x: 6, y: 0, label: "2A (input 2)" },
+      { id: "vcc2", x: 7, y: 0, label: "VCC2 (motor supply)" },
+      { id: "vcc1", x: 0, y: -3, label: "VCC1 (5 V for the chip)" },
+      { id: "a4", x: 1, y: -3, label: "4A (input 4)" },
+      { id: "y4", x: 2, y: -3, label: "4Y (output 4)" },
+      { id: "gnd4", x: 3, y: -3, label: "GND" },
+      { id: "gnd3", x: 4, y: -3, label: "GND" },
+      { id: "y3", x: 5, y: -3, label: "3Y (output 3)" },
+      { id: "a3", x: 6, y: -3, label: "3A (input 3)" },
+      { id: "en2", x: 7, y: -3, label: "EN3,4 (outputs 3 and 4 on when high)" },
+    ],
+    box: { x: -0.7, y: -3.5, w: 8.4, h: 4 },
+    defaults: {},
+    props: [],
+    learn: {
+      what: "Four strong switches, used in pairs. A motor between two outputs turns one way when the first is high and the second low, and the other way when they swap. This is called an H-bridge. The Uno's pins only give the orders: the motor's current comes from its own supply.",
+      wiring: "Place it across the centre gap, notch to the left. VCC1 to 5V for the chip, VCC2 to the motor battery's +, and all grounds together: battery −, chip GND and Arduino GND. The motor goes between 1Y and 2Y, 1A and 2A go to digital pins, and EN1,2 goes to a PWM pin, where analogWrite sets the speed.",
+      limits: "600 mA for each output, with short peaks of 1.2 A. The chip loses 1.5 to 2.6 V, so a 6 V battery gives the motor about 4.5 V. VCC2 should be at least as high as VCC1, up to 36 V. If it gets too hot it switches off until it cools. An input or enable pin left unconnected counts as low here; on a real chip it may float high, so connect it.",
+    },
+  },
+  {
+    type: "matrix8x8",
+    name: "LED matrix",
+    category: "Output",
+    blurb: "8×8 LEDs with a MAX7219 chip",
+    pins: [
+      { id: "vcc", x: 0, y: 0, label: "VCC (5 V)" },
+      { id: "gnd", x: 1, y: 0, label: "GND" },
+      { id: "din", x: 2, y: 0, label: "DIN (data in)" },
+      { id: "cs", x: 3, y: 0, label: "CS (chip select)" },
+      { id: "clk", x: 4, y: 0, label: "CLK (clock)" },
+      { id: "dout", x: 6, y: 0, label: "DOUT (to the next module)" },
+    ],
+    box: { x: -3.7, y: -19.8, w: 13.4, h: 20.4 },
+    defaults: {},
+    props: [],
+    learn: {
+      what: "64 LEDs in a square, and a chip that lights them one row at a time, so fast that the eye sees them all. The sketch sends the chip 16 bits at a time: a register number, then a value. Registers 1 to 8 hold the picture, one row each, and the others set it up.",
+      wiring: "VCC to 5V, GND to GND, and DIN, CS and CLK to three digital pins. Set CS LOW, use shiftOut() for the register and then the value, and set CS HIGH. In setup(), send 7 to register 11 (use all rows), 1 to register 12 (wake up) and a brightness of 0 to 15 to register 10. The SPI library works too, with DIN on 11 and CLK on 13. To add a module, join DOUT to its DIN and share the other wires.",
+      limits: "Needs 4 to 5.5 V. With every LED on at full brightness it draws about 320 mA, so keep the brightness low on USB power. Here register 1 is the top row and the highest bit is the left-hand LED; some real modules are turned a quarter or mirrored. The chip keeps its last picture when the Arduino restarts.",
+    },
+  },
+  {
+    type: "bargraph",
+    name: "LED bar graph",
+    category: "Output",
+    blurb: "10 LEDs in a row",
+    pins: Array.from({ length: 10 }, (_, i) => ({ id: `a${i + 1}`, x: i, y: -3, label: `Anode ${i + 1} (+)` }))
+      .concat(Array.from({ length: 10 }, (_, i) => ({ id: `k${i + 1}`, x: i, y: 0, label: `Cathode ${i + 1} (−)` }))),
+    box: { x: -0.7, y: -3.5, w: 10.4, h: 4 },
+    defaults: { color: "red" },
+    props: [{ key: "color", label: "Colour", kind: "choice", options: ["red", "yellow", "green", "blue"].map((value) => ({ value, label: LED_COLORS[value].label })) }],
+    learn: {
+      what: "Ten separate LEDs in one package, side by side. Lighting more of them in a row shows a level, such as volume, battery charge or a sensor reading.",
+      wiring: "Place it across the centre gap. Each LED has its own anode on one side and its own cathode straight across on the other. Send each anode to a digital pin, and each cathode through its own resistor (220 Ω to 1 kΩ) to ground.",
+      limits: "Each segment is an ordinary LED: about 2 V (3 V for blue) and 20 mA. Ten at 20 mA would be the most the whole Uno can supply, so use 330 Ω or more. Real ones have no plain mark for the anode side: if it stays dark, turn it round.",
     },
   },
 ];

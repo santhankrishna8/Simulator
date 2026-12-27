@@ -6,6 +6,7 @@ const BLACK = "#1d1f22";
 const YELLOW = "#e8b10e";
 const ORANGE = "#e8742a";
 const BLUE = "#2f6fd6";
+const PURPLE = "#8a4fc2";
 const GREEN2 = "#2f9e44";
 const GREEN = "#2f9e44";
 
@@ -407,6 +408,57 @@ function deviceExamples(): Example[] {
     [uno(-30, 2), p("rtc", "rtc", 10, 20)],
     [w(pin("rtc", "gnd"), U("gnd2"), BLACK), w(pin("rtc", "vcc"), U("5v"), RED), w(pin("rtc", "sda"), U("a4"), GREEN2), w(pin("rtc", "scl"), U("a5"), YELLOW)],
   );
+  const stepturn = make(
+    "stepturn", "Stepper motor turns",
+    "One exact turn clockwise, then one back, counted out in 2048 steps.",
+    [uno(-30, 6), p("step", "stepper", 10, 24)],
+    [
+      w(pin("step", "gnd"), U("gnd2"), BLACK), w(pin("step", "vcc"), U("5v"), RED),
+      w(pin("step", "in1"), U("d8"), BLUE), w(pin("step", "in2"), U("d9"), GREEN2), w(pin("step", "in3"), U("d10"), YELLOW), w(pin("step", "in4"), U("d11"), ORANGE),
+    ],
+  );
+  const motorknob = make(
+    "motorknob", "Motor speed and direction",
+    "An L293D runs the motor from its own battery. Turn the knob left or right of the middle.",
+    [
+      board(), uno(-33, -4), p("bat", "batteryAA4", -14, 46), p("drv", "l293d", 12, 11), p("mot", "motor", 38, 16),
+      p("pot1", "pot", 24, 8, { ohms: 10000, t: 0.9 }),
+    ],
+    [
+      w(pin("bat", "pos"), hole(1, 17), RED), w(pin("bat", "neg"), hole(1, 18), BLACK),
+      w(U("5v"), hole(2, 1), RED), w(U("gnd2"), hole(2, 2), BLACK), w(U("gnd3"), hole(2, 18), BLACK),
+      w(hole(12, 5), hole(11, 1), RED), w(hole(15, 14), hole(15, 18), BLACK), w(hole(19, 14), hole(19, 17), RED),
+      w(U("d9"), hole(12, 15), YELLOW), w(U("d8"), hole(13, 15), BLUE), w(U("d7"), hole(18, 15), GREEN2),
+      w(hole(14, 13), pin("mot", "pos"), RED), w(hole(17, 13), pin("mot", "neg"), BLACK),
+      w(hole(24, 5), hole(23, 2), BLACK), w(hole(26, 5), hole(26, 1), RED), w(U("a0"), hole(25, 7), ORANGE),
+    ],
+  );
+  const matrixicons = make(
+    "matrixicons", "LED matrix pictures",
+    "A heart beats and a face winks on 64 LEDs, with only three pins and shiftOut().",
+    [uno(-30, 2), p("mx", "matrix8x8", 10, 20)],
+    [
+      w(pin("mx", "vcc"), U("5v"), RED), w(pin("mx", "gnd"), U("gnd2"), BLACK),
+      w(pin("mx", "din"), U("d11"), YELLOW), w(pin("mx", "cs"), U("d10"), GREEN2), w(pin("mx", "clk"), U("d13"), BLUE),
+    ],
+  );
+  const barColors = [RED, ORANGE, YELLOW, GREEN2, BLUE];
+  const bars = Array.from({ length: 10 }, (_, i) => i);
+  const levelmeter = make(
+    "levelmeter", "Level meter",
+    "Ten LEDs in a row show how far the knob is turned.",
+    [
+      board(), uno(), p("bar", "bargraph", 13, 11, { color: "green" }), p("pot1", "pot", 4, 28, { ohms: 10000, t: 0.6 }),
+      // Column 18 has no rail hole below it, so that segment's resistor sits at column 23.
+      ...bars.map((i) => p(`r${i + 1}`, "resistor", i === 5 ? 23 : 13 + i, 14, { ohms: 330 }, 1)),
+    ],
+    [
+      w(U("gnd2"), hole(1, 18), BLACK),
+      w(pin("pot1", "a"), U("gnd3"), BLACK), w(pin("pot1", "b"), U("5v"), RED), w(pin("pot1", "w"), U("a0"), PURPLE),
+      ...bars.map((i) => w(U(`d${i + 2}`), hole(13 + i, 4 + (i % 2)), barColors[i % 5])),
+      w(hole(18, 13), hole(23, 12), BLACK),
+    ],
+  );
 
-  return [rgb, sevenseg, servo, servoKnob, ultrasonic, lcdhello, pwmscope, plotter, i2cscan, oledhello, weather, rainbow, codelock, shiftcount, clock];
+  return [rgb, sevenseg, servo, servoKnob, ultrasonic, lcdhello, pwmscope, plotter, i2cscan, oledhello, weather, rainbow, codelock, shiftcount, clock, stepturn, motorknob, matrixicons, levelmeter];
 }

@@ -83,7 +83,7 @@ function PropControl({ part, def }: { part: Part; def: PropDef }) {
     );
   }
   const current = String(part.props[def.key]);
-  const isLed = part.type === "led";
+  const isLed = part.type === "led" || part.type === "bargraph";
   return (
     <div className="field">
       <span className="label">{def.label}</span>
@@ -174,6 +174,7 @@ function Readings({ part }: { part: Part }) {
   }
   if (isBattery) rows.push(["Charge used", `${(live.usedMah ?? 0).toFixed(3)} of ${BATTERIES[part.type].capacityMah} mAh`]);
   if (part.type === "motor") rows.push(["Speed", `${Math.round(live.rpm ?? 0).toLocaleString("en")} rpm`]);
+  if (part.type === "motor") rows.push(["Turning", Math.abs(live.rpm ?? 0) < 1 ? "Stopped" : (live.rpm ?? 0) > 0 ? "Clockwise" : "Anticlockwise"]);
   if (part.type === "ldr") rows.push(["Resistance now", formatSI(ldrOhms(Number(part.props.t)), "Ω")]);
   return (
     <dl className="readings">

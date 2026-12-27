@@ -610,4 +610,163 @@ void loop() {
 }
 `,
   ...LESSON_SKETCHES,
+
+  stepturn: `// Stepper motor: one turn clockwise, a pause, then one turn back.
+#include <Stepper.h>
+
+const int STEPS = 2048;                 // full steps in one turn of the shaft
+
+// The library wants the pins in the order IN1, IN3, IN2, IN4.
+Stepper motor(STEPS, 8, 10, 9, 11);
+
+void setup() {
+  Serial.begin(9600);
+  motor.setSpeed(12);                   // turns a minute: this motor manages about 15
+}
+
+void loop() {
+  Serial.println("Clockwise");
+  motor.step(STEPS);                    // the sketch waits here until the turn is done
+  delay(500);
+
+  Serial.println("Anticlockwise");
+  motor.step(-STEPS);                   // a negative number turns it back
+  delay(500);
+}
+`,
+
+  motorknob: `// Motor driver: a knob sets the speed and direction. The middle is stop.
+const int ENABLE = 9;     // EN1,2: PWM here sets the speed
+const int IN1 = 8;        // 1A
+const int IN2 = 7;        // 2A
+
+int speed = 0;            // -255 full speed back, 0 stop, 255 full speed forward
+
+void setup() {
+  pinMode(ENABLE, OUTPUT);
+  pinMode(IN1, OUTPUT);
+  pinMode(IN2, OUTPUT);
+}
+
+void loop() {
+  int target = map(analogRead(A0), 0, 1023, -255, 255);
+  if (abs(target) < 40) target = 0;             // an easy-to-find stop in the middle
+
+  speed += constrain(target - speed, -2, 2);    // change gently: sudden reversals draw a lot of current
+
+  digitalWrite(IN1, speed > 0);                 // one input high and one low picks the direction
+  digitalWrite(IN2, speed < 0);
+  analogWrite(ENABLE, abs(speed));
+  delay(10);
+}
+`,
+
+  matrixicons: `// LED matrix: draw small moving pictures on 64 LEDs with only three pins.
+const int DATA = 11;      // DIN
+const int CLOCK = 13;     // CLK
+const int SELECT = 10;    // CS
+
+// Each picture is eight rows of eight dots: 1 is on, 0 is off.
+const byte PICTURES[4][8] = {
+  {   // small heart
+    B00000000,
+    B00100100,
+    B01111110,
+    B01111110,
+    B00111100,
+    B00011000,
+    B00000000,
+    B00000000
+  },
+  {   // big heart
+    B01100110,
+    B11111111,
+    B11111111,
+    B11111111,
+    B01111110,
+    B00111100,
+    B00011000,
+    B00000000
+  },
+  {   // smile
+    B00111100,
+    B01000010,
+    B10100101,
+    B10000001,
+    B10100101,
+    B10011001,
+    B01000010,
+    B00111100
+  },
+  {   // wink
+    B00111100,
+    B01000010,
+    B10000101,
+    B10000001,
+    B10100101,
+    B10011001,
+    B01000010,
+    B00111100
+  }
+};
+
+// The chip takes a register number, then a value. It acts on them when SELECT goes HIGH.
+void send(byte reg, byte value) {
+  digitalWrite(SELECT, LOW);
+  shiftOut(DATA, CLOCK, MSBFIRST, reg);
+  shiftOut(DATA, CLOCK, MSBFIRST, value);
+  digitalWrite(SELECT, HIGH);
+}
+
+void show(int picture, int howLong) {
+  for (int row = 0; row < 8; row++) {
+    send(row + 1, PICTURES[picture][row]);      // registers 1 to 8 are the rows
+  }
+  delay(howLong);
+}
+
+void setup() {
+  pinMode(DATA, OUTPUT);
+  pinMode(CLOCK, OUTPUT);
+  pinMode(SELECT, OUTPUT);
+  digitalWrite(SELECT, HIGH);
+
+  send(15, 0);     // display test off
+  send(9, 0);      // plain dots, not digits
+  send(11, 7);     // use all eight rows
+  send(10, 3);     // brightness, 0 to 15
+  send(12, 1);     // wake up
+}
+
+void loop() {
+  for (int beat = 0; beat < 3; beat++) {
+    show(0, 400);
+    show(1, 250);
+  }
+  show(2, 900);
+  show(3, 250);
+  show(2, 600);
+}
+`,
+
+  levelmeter: `// Bar graph: ten LEDs show how far the knob is turned.
+const int FIRST = 2;      // the LEDs are on pins 2 to 11
+const int COUNT = 10;
+
+void setup() {
+  for (int i = 0; i < COUNT; i++) {
+    pinMode(FIRST + i, OUTPUT);
+  }
+}
+
+void loop() {
+  int knob = analogRead(A0);                    // 0 to 1023
+  int level = map(knob, 0, 1010, 0, COUNT);     // how many LEDs to light: 0 to 10
+
+  for (int i = 0; i < COUNT; i++) {
+    digitalWrite(FIRST + i, i < level);         // on below the level, off above it
+  }
+  delay(20);
+}
+`,
 };

@@ -14,6 +14,9 @@ export const DEVICE_SUPPLY: Record<string, { vcc: string; gnd: string }> = {
   neopixel: { vcc: "vcc", gnd: "gnd" },
   shiftreg: { vcc: "vcc", gnd: "gnd" },
   rtc: { vcc: "vcc", gnd: "gnd" },
+  stepper: { vcc: "vcc", gnd: "gnd" },
+  matrix8x8: { vcc: "vcc", gnd: "gnd" },
+  l293d: { vcc: "vcc1", gnd: "gnd1" },
 };
 
 /** Whether a part is one of the exact-timing devices. A keypad is, though it needs no supply. */
