@@ -65,9 +65,9 @@ describe("ATmega328P emulation", () => {
 
   it("runs faster than real time", () => {
     const m = boot("fade");
-    const t0 = performance.now();
+    const t0 = process.cpuUsage(); // CPU time, so a busy machine does not matter
     m.run(CPU_HZ); // one simulated second
-    const ms = performance.now() - t0;
+    const ms = process.cpuUsage(t0).user / 1000;
     console.log(`1 simulated second of Fade took ${ms.toFixed(0)} ms`);
     expect(ms).toBeLessThan(2000);
   });

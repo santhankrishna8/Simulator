@@ -460,5 +460,45 @@ function deviceExamples(): Example[] {
     ],
   );
 
-  return [rgb, sevenseg, servo, servoKnob, ultrasonic, lcdhello, pwmscope, plotter, i2cscan, oledhello, weather, rainbow, codelock, shiftcount, clock, stepturn, motorknob, matrixicons, levelmeter];
+  const joystick = make(
+    "joystick", "Joystick",
+    "Drag the stick to move two analog readings. Hold it still, or tap it, to push its switch.",
+    [uno(-30, 2), p("joy", "joystick", 8, 10)],
+    [
+      w(pin("joy", "gnd"), U("gnd2"), BLACK), w(pin("joy", "vcc"), U("5v"), RED),
+      w(pin("joy", "vrx"), U("a0"), BLUE), w(pin("joy", "vry"), U("a1"), GREEN2), w(pin("joy", "sw"), U("d2"), YELLOW),
+    ],
+  );
+  const encoder = make(
+    "encoder", "Rotary encoder",
+    "Turn the knob and an interrupt counts its clicks, up or down. Push it to go back to zero.",
+    [uno(-30, 2), p("knob", "rotary", 8, 10)],
+    [
+      w(pin("knob", "clk"), U("d2"), YELLOW), w(pin("knob", "dt"), U("d3"), GREEN2), w(pin("knob", "sw"), U("d4"), BLUE),
+      w(pin("knob", "vcc"), U("5v"), RED), w(pin("knob", "gnd"), U("gnd2"), BLACK),
+    ],
+  );
+  const intruder = make(
+    "intruder", "Motion alarm",
+    "Hold the sensor's white dome to walk past it. The buzzer sounds until the hold time is over.",
+    [uno(-30, 2), p("pir", "pir", 14, 14, { motion: "no", hold: 3, mode: "H" }), p("bz", "buzzer", 9, 20)],
+    [
+      w(pin("pir", "vcc"), U("5v"), RED), w(pin("pir", "out"), U("d2"), YELLOW), w(pin("pir", "gnd"), U("gnd2"), BLACK),
+      w(pin("bz", "pos"), U("d8"), ORANGE), w(pin("bz", "neg"), U("gnd3"), BLACK),
+    ],
+  );
+  const tilt = make(
+    "tilt", "Tilt meter",
+    "An MPU-6050 feels which way is down. Move its pitch and roll sliders and watch the angles.",
+    [uno(-30, 2), p("imu", "mpu6050", 10, 20, { pitch: 0, roll: 0, celsius: 25 })],
+    [w(pin("imu", "vcc"), U("5v"), RED), w(pin("imu", "gnd"), U("gnd2"), BLACK), w(pin("imu", "scl"), U("a5"), YELLOW), w(pin("imu", "sda"), U("a4"), GREEN2)],
+  );
+  const plant = make(
+    "plant", "Plant monitor",
+    "A sensor in the soil says when to water. Let the soil dry out and the L LED on the board lights.",
+    [uno(-30, 2), p("soil", "soil", 12, 3, { moisture: 60 })],
+    [w(pin("soil", "gnd"), U("gnd2"), BLACK), w(pin("soil", "vcc"), U("5v"), RED), w(pin("soil", "aout"), U("a0"), YELLOW)],
+  );
+
+  return [rgb, sevenseg, servo, servoKnob, ultrasonic, lcdhello, pwmscope, plotter, i2cscan, oledhello, weather, rainbow, codelock, shiftcount, clock, stepturn, motorknob, matrixicons, levelmeter, joystick, encoder, intruder, tilt, plant];
 }

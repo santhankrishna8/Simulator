@@ -63,6 +63,22 @@ const OPEN = 1e9;
 const us = (micro: number) => Math.round((micro * CPU_HZ) / 1e6);
 const cyclesToUs = (c: number) => (c * 1e6) / CPU_HZ;
 
+/** Something wrong with how a device is wired or used, to show as a warning. */
+export interface Problem {
+  level: "danger" | "warn" | "info";
+  title: string;
+  why: string;
+  fix: string;
+}
+
+/** What a device can look at to find a problem. */
+export interface Look {
+  /** Voltage at one of the device's pins, relative to its ground. */
+  v(pin: string): number;
+  /** How the Uno has set the pin that this one is wired to. */
+  mode(pin: string): PinMode | "off" | undefined;
+}
+
 export abstract class Device {
   /** Pins this device listens to. */
   abstract readonly inputs: readonly string[];
@@ -73,6 +89,8 @@ export abstract class Device {
   outAmps = 0;
   outputs: Record<string, boolean> = {};
   props: Record<string, number | string> = {};
+  /** The user is pressing the part itself (a joystick's stick, say). */
+  pushed = false;
 
   constructor(protected ctx: DeviceCtx) {}
 
@@ -106,6 +124,11 @@ export abstract class Device {
   }
   /** The Uno restarted; forget anything tied to its old program. */
   onChipReset(): void {}
+  /** Called while the device has power, to explain a mistake in its wiring. */
+  problem(look: Look): Problem | null {
+    void look;
+    return null;
+  }
   /** Ohms across the device's supply pins. */
   abstract load(): number;
   abstract live(): DeviceLive;

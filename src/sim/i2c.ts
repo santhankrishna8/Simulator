@@ -15,6 +15,35 @@ export interface I2cSlave {
 }
 
 /**
+ * Two devices set to the same address. Both take everything written, and when both send at once
+ * a 0 on the shared wire beats a 1, because devices can only pull it low.
+ */
+export class SharedAddress implements I2cSlave {
+  private talking: I2cSlave[] = [];
+  private readonly all: I2cSlave[];
+
+  constructor(...all: I2cSlave[]) {
+    this.all = all;
+  }
+  start() {
+    this.all.forEach((s) => s.start());
+  }
+  connect(write: boolean) {
+    this.talking = this.all.filter((s) => s.connect(write));
+    return this.talking.length > 0;
+  }
+  write(byte: number) {
+    return this.talking.map((s) => s.write(byte)).includes(true);
+  }
+  read(ack: boolean) {
+    return this.talking.reduce((line, s) => line & s.read(ack), 0xff);
+  }
+  stop() {
+    this.talking.forEach((s) => s.stop());
+  }
+}
+
+/**
  * The Uno's two-wire interface connected to whatever is on the bus. avr8js answers instantly,
  * but a real byte takes nine clock pulses (about 90 µs at the 100 kHz Wire uses), which is why
  * redrawing an OLED takes around a tenth of a second. So every step is delayed by its real time.

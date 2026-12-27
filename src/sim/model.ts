@@ -194,6 +194,9 @@ const DRIVEN: Partial<Record<PartType, string[]>> = {
   dht11: ["data"],
   shiftreg: ["qa", "qb", "qc", "qd", "qe", "qf", "qg", "qh", "qhs"],
   matrix8x8: ["dout"],
+  rotary: ["clk", "dt"],
+  pir: ["out"],
+  soil: ["aout"],
 };
 
 /** Saturation current for a diode that drops `vf` volts at `i0` amps. */
@@ -408,7 +411,12 @@ export function compile(doc: Doc, rt: Runtime): Compiled {
       case "rtc":
       case "stepper":
       case "l293d":
-      case "matrix8x8": {
+      case "matrix8x8":
+      case "joystick":
+      case "rotary":
+      case "pir":
+      case "mpu6050":
+      case "soil": {
         const sup = DEVICE_SUPPLY[p.type];
         const vcc = N(id, sup.vcc), gnd = N(id, sup.gnd);
         const handle: DeviceHandle = { drivers: new Map(), vcc, gnd };
@@ -432,6 +440,23 @@ export function compile(doc: Doc, rt: Runtime): Compiled {
           const inside = l293dElems(id, (pin) => N(id, pin), extra);
           elems.push(...inside.elems);
           handle.switches = inside.switches;
+        }
+        if (p.type === "joystick") {
+          // Two 10 kΩ potentiometers, and a switch that joins SW to ground.
+          for (const [axis, pin] of [["x", "vrx"], ["y", "vry"]]) {
+            const t = Math.min(1, Math.max(0, (Number(p.props[axis] ?? 0) + 100) / 200));
+            elems.push({ k: "R", a: vcc, b: N(id, pin), r: Math.max(1, 10_000 * (1 - t)), part: id, tag: "track" });
+            elems.push({ k: "R", a: N(id, pin), b: gnd, r: Math.max(1, 10_000 * t), part: id, tag: "track" });
+          }
+        }
+        // The module holds AD0 low unless something pulls it up.
+        if (p.type === "mpu6050") elems.push({ k: "R", a: N(id, "ad0"), b: gnd, r: 4700, part: id, tag: "track" });
+        if (p.type === "rotary") {
+          // The module's own pull-up resistors; its contacts join CLK and DT to ground.
+          for (const pin of ["clk", "dt"]) elems.push({ k: "R", a: vcc, b: N(id, pin), r: 10_000, part: id, tag: "track" });
+        }
+        if ((p.type === "joystick" || p.type === "rotary") && rt.pressed.has(id)) {
+          elems.push({ k: "R", a: N(id, "sw"), b: gnd, r: 0.05, part: id, tag: "link" });
         }
         devices.set(id, handle);
         break;

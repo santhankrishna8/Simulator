@@ -17,6 +17,11 @@ export const DEVICE_SUPPLY: Record<string, { vcc: string; gnd: string }> = {
   stepper: { vcc: "vcc", gnd: "gnd" },
   matrix8x8: { vcc: "vcc", gnd: "gnd" },
   l293d: { vcc: "vcc1", gnd: "gnd1" },
+  joystick: { vcc: "vcc", gnd: "gnd" },
+  rotary: { vcc: "vcc", gnd: "gnd" },
+  pir: { vcc: "vcc", gnd: "gnd" },
+  mpu6050: { vcc: "vcc", gnd: "gnd" },
+  soil: { vcc: "vcc", gnd: "gnd" },
 };
 
 /** Whether a part is one of the exact-timing devices. A keypad is, though it needs no supply. */

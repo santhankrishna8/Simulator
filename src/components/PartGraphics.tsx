@@ -9,6 +9,7 @@ import type { Part } from "@/sim/model";
 import { KEYPAD } from "@/sim/pins";
 import { useStore } from "@/store";
 import { BarGraphGfx, L293dGfx, MatrixGfx, StepperGfx, TurnArrow } from "./OutputGraphics";
+import { ImuGfx, JoystickGfx, PirGfx, RotaryGfx, SoilGfx } from "./InputGraphics";
 
 /** SVG units per grid unit (0.1 inch). */
 export const U = 10;
@@ -119,7 +120,7 @@ export const Breadboard = memo(function Breadboard() {
 
 /* ---------- Leads and helpers ---------- */
 
-function Lead({ d }: { d: string }) {
+export function Lead({ d }: { d: string }) {
   return (
     <>
       <path d={d} fill="none" stroke={LEAD_DARK} strokeWidth={1.7} strokeLinecap="round" />
@@ -1131,7 +1132,7 @@ function RtcGfx() {
 
 /* ---------- Dispatcher ---------- */
 
-interface GProps {
+export interface GProps {
   part: Part;
   live?: PartLive;
 }
@@ -1174,5 +1175,10 @@ export function PartGraphic({ part, live }: GProps) {
     case "l293d": return <L293dGfx />;
     case "bargraph": return <BarGraphGfx part={part} live={live} />;
     case "matrix8x8": return <MatrixGfx live={live} />;
+    case "joystick": return <JoystickGfx part={part} />;
+    case "rotary": return <RotaryGfx part={part} />;
+    case "pir": return <PirGfx part={part} />;
+    case "mpu6050": return <ImuGfx part={part} />;
+    case "soil": return <SoilGfx part={part} />;
   }
 }

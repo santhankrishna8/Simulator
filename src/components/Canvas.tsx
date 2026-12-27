@@ -7,6 +7,7 @@ import { voltageAt } from "@/sim/engine";
 import { partBox, withRiders } from "@/edit";
 import { selectedParts, useStore } from "@/store";
 import { bounds, wirePath } from "./geometry";
+import { inputKey, releaseKey, releaseKeys } from "./inputKeys";
 import { PartGraphic, U } from "./PartGraphics";
 
 interface View {
@@ -327,7 +328,7 @@ export default function Canvas() {
     else if (e.key === " " && part.type === "switch") {
       if (down && !e.repeat) st.setProp(part.id, "pos", Number(part.props.pos) === 1 ? 0 : 1);
     } else if (part.type === "keypad" && KEYPAD_KEYS.test(e.key)) st.setPressed(`${part.id}:${e.key.toUpperCase()}`, down);
-    else return false;
+    else return inputKey(part, e.key, down);
     return true;
   };
   const onKeyDown = (e: React.KeyboardEvent) => {
@@ -447,8 +448,14 @@ export default function Canvas() {
       aria-label="Circuit workbench"
       aria-describedby="bench-keys"
       onKeyDown={onKeyDown}
-      onKeyUp={(e) => pressKey(e, false)}
-      onBlur={() => useStore.getState().pressed.size && useStore.getState().set({ pressed: new Set() })}
+      onKeyUp={(e) => {
+        releaseKey(e.key);
+        pressKey(e, false);
+      }}
+      onBlur={() => {
+        releaseKeys();
+        if (useStore.getState().pressed.size) useStore.getState().set({ pressed: new Set() });
+      }}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}

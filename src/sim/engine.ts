@@ -2,9 +2,10 @@ import { BATTERIES, HOLE_BY_ID, formatSI } from "./catalog";
 import {
   Device, Dht11, HcSr04, I2cDevice, Keypad, Lcd1602, NeoPixel, Oled, Rtc, Servo, ShiftReg, type DeviceCtx, type DeviceLive,
 } from "./devices";
-import type { I2cSlave } from "./i2c";
 import { L293d } from "./l293d";
 import { Matrix8x8 } from "./max7219";
+import { Imu, Joystick, Pir, Rotary, Soil } from "./inputs";
+import { SharedAddress, type I2cSlave } from "./i2c";
 import { CPU_HZ, Mcu, UNO_PIN_IDS, makeEeprom, parseHex, type PinMode } from "./mcu";
 import { compile, type Compiled, type Doc, type PinRef, type Runtime, type UnoHandle } from "./model";
 import { DEVICE_SUPPLY, I2C_SCL, I2C_SDA, isDevice } from "./pins";
@@ -114,6 +115,11 @@ const DEVICE_INFO: Record<string, { name: string; volts: string; make: new (ctx:
   stepper: { name: "Stepper motor", volts: "about 5", make: Stepper },
   l293d: { name: "Motor driver", volts: "4.5 to 7", make: L293d },
   matrix8x8: { name: "LED matrix", volts: "4 to 5.5", make: Matrix8x8 },
+  joystick: { name: "Joystick", volts: "3.3 to 5", make: Joystick },
+  rotary: { name: "Rotary encoder", volts: "3.3 to 5", make: Rotary },
+  pir: { name: "Motion sensor", volts: "4.5 to 20", make: Pir },
+  mpu6050: { name: "Accelerometer", volts: "3 to 5", make: Imu },
+  soil: { name: "Soil moisture sensor", volts: "3.3 to 5.5", make: Soil },
 };
 
 const OFF = 1e9; // ohms: an unpowered or high-impedance pin
@@ -364,6 +370,7 @@ export class Engine {
         this.devKinds.set(id, part.type);
       }
       this.devices.get(part.id)!.props = part.props;
+      this.devices.get(part.id)!.pushed = pressed.has(part.id);
     }
     for (const id of [...this.devices.keys()]) {
       if (live.has(id)) continue;
@@ -414,7 +421,34 @@ export class Engine {
   /** I²C devices answer only if SDA and SCL reach the Uno's A4 and A5 and they have power. Checked every step. */
   private refreshI2c() {
     this.i2cSlaves.clear();
-    for (const dev of this.devices.values()) if (dev instanceof I2cDevice && dev.onBus && dev.powered) this.i2cSlaves.set(dev.address, dev.slave);
+    for (const dev of this.devices.values()) {
+      if (!(dev instanceof I2cDevice) || !dev.onBus || !dev.powered) continue;
+      const there = this.i2cSlaves.get(dev.address);
+      this.i2cSlaves.set(dev.address, there ? new SharedAddress(there, dev.slave) : dev.slave);
+    }
+  }
+
+  /** Devices that answer to the same I²C address, which no sketch can tell apart. */
+  private addressClashes(doc: Doc): Warning[] {
+    const at = new Map<number, Doc["parts"]>();
+    for (const part of doc.parts) {
+      const dev = this.devices.get(part.id);
+      if (dev instanceof I2cDevice && dev.onBus && dev.powered) at.set(dev.address, [...(at.get(dev.address) ?? []), part]);
+    }
+    return [...at].filter(([, parts]) => parts.length > 1).map(([address, parts]) => {
+      const has = (type: string) => parts.some((p) => p.type === type);
+      const name = `0x${address.toString(16).toUpperCase()}`;
+      return {
+        id: `i2cclash-${address}`, level: "warn", part: parts[0].id,
+        title: `${parts.length === 2 ? "Two" : parts.length} devices share the I²C address ${name}`,
+        why: `${parts.map((p) => DEVICE_INFO[p.type].name).join(" and ")} all answer when a sketch calls ${name}. Each of them takes what it writes, and what it reads is their replies mixed together.`,
+        fix: has("mpu6050") && address === 0x68
+          ? "Connect the accelerometer's AD0 pin to 3.3V. That moves it to 0x69, so use 0x69 for it in the sketch."
+          : has("oled")
+            ? `Set one of them to ${address === 0x3c ? "0x3D" : "0x3C"} in its inspector, and use that address in the sketch.`
+            : "Give each device its own address if it has a pin or solder jumper for that. If not, only one of them can be on this bus.",
+      };
+    });
   }
 
   /** Before a solve: set each device's load and output drivers. */
@@ -933,10 +967,15 @@ export class Engine {
         case "neopixel":
         case "shiftreg":
         case "rtc":
-        case "oled":
         case "stepper":
         case "l293d":
-        case "matrix8x8": {
+        case "matrix8x8":
+        case "joystick":
+        case "rotary":
+        case "pir":
+        case "mpu6050":
+        case "soil":
+        case "oled": {
           const dev = this.devices.get(id);
           const sup = DEVICE_SUPPLY[part.type];
           const supply = nv(id, sup.vcc) - nv(id, sup.gnd);
@@ -951,7 +990,7 @@ export class Engine {
           } else if (dev instanceof I2cDevice && !dev.onBus) {
             warnings.push({
               id: `i2c-${id}`, level: "info", part: id,
-              title: `The ${part.type === "oled" ? "OLED" : "clock module"} is not on the I²C bus`,
+              title: `The ${part.type === "oled" ? "OLED" : part.type === "rtc" ? "clock module" : DEVICE_INFO[part.type].name.toLowerCase()} is not on the I²C bus`,
               why: "A sketch can only reach it through the Uno's I²C pins: SDA must go to A4 and SCL to A5. Right now at least one of them goes somewhere else.",
               fix: "Wire its SDA to A4 and its SCL to A5.",
             });
@@ -981,6 +1020,14 @@ export class Engine {
             }
           } else if (dev) {
             for (const { key, ...w } of dev.warnings()) warnings.push({ id: `${key}-${id}`, part: id, ...w });
+            const problem = dev.problem({
+              v: (pin) => nv(id, pin) - nv(id, sup.gnd),
+              mode: (pin) => {
+                const unoPin = this.bindings.get(`${id}.${pin}`);
+                return unoPin === undefined ? undefined : this.lastModes[unoPin];
+              },
+            });
+            if (problem) warnings.push({ id: `problem-${id}`, part: id, ...problem });
           }
           break;
         }
@@ -1137,6 +1184,8 @@ export class Engine {
         }
       }
     }
+
+    warnings.push(...this.addressClashes(doc));
 
     const batteries = doc.parts.filter((p) => p.type in BATTERIES);
     if (batteries.length && !warnings.length && doc.parts.length > 1) {

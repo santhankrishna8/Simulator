@@ -39,7 +39,12 @@ export type PartType =
   | "stepper"
   | "l293d"
   | "matrix8x8"
-  | "bargraph";
+  | "bargraph"
+  | "joystick"
+  | "rotary"
+  | "pir"
+  | "mpu6050"
+  | "soil";
 
 export interface PinDef {
   id: string;
@@ -559,7 +564,7 @@ const defs: PartDef[] = [
     learn: {
       what: "A clock that keeps the date and time by itself. A coin cell on the module keeps it going when the project is switched off, which the Uno cannot do: millis() starts from zero every time.",
       wiring: "VCC to 5V, GND to GND, SDA to A4 and SCL to A5. In a sketch, #include <RTClib.h>, make an RTC_DS3231 rtc, call rtc.begin(), then read rtc.now(). If rtc.lostPower() is true, set the time once with rtc.adjust().",
-      limits: "Good to about a minute a year. It answers at I²C address 0x68, so it can share A4 and A5 with an OLED. It knows nothing of time zones or summer time. Its alarms and square-wave output are not simulated.",
+      limits: "Good to about a minute a year. It answers at I²C address 0x68, so it can share A4 and A5 with an OLED. An MPU-6050 also starts at 0x68: join its AD0 pin to 3.3V to move it. The clock knows nothing of time zones or summer time. Its alarms and square-wave output are not simulated.",
     },
   },
   {
@@ -947,6 +952,123 @@ const defs: PartDef[] = [
       what: "Ten separate LEDs in one package, side by side. Lighting more of them in a row shows a level, such as volume, battery charge or a sensor reading.",
       wiring: "Place it across the centre gap. Each LED has its own anode on one side and its own cathode straight across on the other. Send each anode to a digital pin, and each cathode through its own resistor (220 Ω to 1 kΩ) to ground.",
       limits: "Each segment is an ordinary LED: about 2 V (3 V for blue) and 20 mA. Ten at 20 mA would be the most the whole Uno can supply, so use 330 Ω or more. Real ones have no plain mark for the anode side: if it stays dark, turn it round.",
+    },
+  },
+  {
+    type: "joystick",
+    name: "Joystick",
+    category: "Input",
+    blurb: "KY-023, two axes and a push switch",
+    pins: [
+      { id: "gnd", x: 0, y: 0, label: "GND" },
+      { id: "vcc", x: 0, y: 1, label: "+5V" },
+      { id: "vrx", x: 0, y: 2, label: "VRx (left to right)" },
+      { id: "vry", x: 0, y: 3, label: "VRy (up to down)" },
+      { id: "sw", x: 0, y: 4, label: "SW (push switch)" },
+    ],
+    box: { x: -0.6, y: -3.4, w: 15, h: 10.8 },
+    defaults: { x: 0, y: 0 },
+    props: [
+      { key: "x", label: "Left and right", kind: "range", min: -100, max: 100, step: 1, unit: "%", live: true, lowLabel: "Left", highLabel: "Right" },
+      { key: "y", label: "Up and down", kind: "range", min: -100, max: 100, step: 1, unit: "%", live: true, lowLabel: "Up", highLabel: "Down" },
+    ],
+    learn: {
+      what: "The thumb stick of a game controller. Under it are two potentiometers, one for each direction, so tilting the stick changes two voltages. Pushing the stick straight down closes a switch. Springs bring it back to the middle when you let go.",
+      wiring: "GND to GND, +5V to 5V, VRx to A0, VRy to A1 and SW to a digital pin such as 2. analogRead() gives about 512 in the middle, 0 at the left or top and 1023 at the right or bottom. The switch only joins SW to GND, so use pinMode(2, INPUT_PULLUP): it reads LOW while pushed.",
+      limits: "On the bench, let go and the stick springs back; a slider holds it where you put it. A real stick rests a little off 512 and jitters by a few counts, so sketches should ignore small movements near the middle. This one is exact.",
+    },
+  },
+  {
+    type: "rotary",
+    name: "Rotary encoder",
+    category: "Input",
+    blurb: "KY-040, a knob that turns for ever",
+    pins: [
+      { id: "clk", x: 0, y: 0, label: "CLK" },
+      { id: "dt", x: 0, y: 1, label: "DT" },
+      { id: "sw", x: 0, y: 2, label: "SW (push switch)" },
+      { id: "vcc", x: 0, y: 3, label: "+ (3.3 to 5 V)" },
+      { id: "gnd", x: 0, y: 4, label: "GND" },
+    ],
+    box: { x: -0.6, y: -2.4, w: 12, h: 8.8 },
+    defaults: { turns: 0 },
+    props: [],
+    learn: {
+      what: "A knob with no end stops. It clicks 20 times in a full turn, and each click sends one pulse on CLK and one on DT. The pulse that comes first tells the direction: CLK first is clockwise, DT first is anticlockwise. The sketch counts the pulses. Pushing the knob closes a switch.",
+      wiring: "+ to 5V and GND to GND. CLK goes to pin 2 or 3, so that a change can call an interrupt, and DT to any other digital pin. When CLK goes LOW, read DT: HIGH means clockwise. SW only joins to GND, so give it pinMode(pin, INPUT_PULLUP). CLK and DT have resistors on the module.",
+      limits: "It says how far it turned, not where it is, so every sketch starts from its own zero. A sketch that polls must look every few milliseconds: a long delay() misses clicks. Here a quick turn plays out at up to 40 clicks a second. Real contacts also bounce for a millisecond or two, which can count extra clicks; these do not.",
+    },
+  },
+  {
+    type: "pir",
+    name: "Motion sensor",
+    category: "Input",
+    blurb: "HC-SR501, sees people move",
+    pins: [
+      { id: "vcc", x: 0, y: 0, label: "VCC (4.5 to 20 V)" },
+      { id: "out", x: 1, y: 0, label: "OUT" },
+      { id: "gnd", x: 2, y: 0, label: "GND" },
+    ],
+    box: { x: -5.6, y: -10.6, w: 13.2, h: 11.2 },
+    defaults: { motion: "no", hold: 3, mode: "H" },
+    props: [
+      { key: "motion", label: "In front of the sensor", kind: "choice", options: [{ value: "no", label: "Nobody moving" }, { value: "yes", label: "Someone moving" }] },
+      { key: "hold", label: "Hold time (Tx knob)", kind: "range", min: 3, max: 300, step: 1, unit: "s", live: true, lowLabel: "3 s", highLabel: "5 min" },
+      { key: "mode", label: "Jumper", kind: "choice", options: [{ value: "H", label: "H: repeat trigger" }, { value: "L", label: "L: single trigger" }] },
+    ],
+    learn: {
+      what: "A passive infrared (PIR) sensor. Behind the white dome is a chip that feels body heat, and the dome splits the view into zones. When something warm moves from one zone to another, OUT goes HIGH and stays there for the hold time. With the jumper at H, more movement starts the hold time again. At L it always ends on time.",
+      wiring: "VCC to 5V, GND to GND and OUT to a digital pin such as 2. Then digitalRead(2) is HIGH when someone moves. OUT is 3.3 V, which the Uno reads as HIGH, and it needs no resistor.",
+      limits: "It sees movement, not presence: someone sitting still disappears. After OUT goes LOW the sensor ignores everything for 2.5 seconds. A real one needs up to a minute after power-on to settle, and may give false alarms meanwhile; here it takes 2 seconds and stays LOW. Its range knob (3 to 7 m) is not simulated. OUT can only signal: do not run a load from it.",
+    },
+  },
+  {
+    type: "mpu6050",
+    name: "Accelerometer",
+    category: "Input",
+    blurb: "MPU-6050, feels tilt and turning, I²C",
+    pins: [
+      { id: "vcc", x: 0, y: 0, label: "VCC (3 to 5 V)" },
+      { id: "gnd", x: 1, y: 0, label: "GND" },
+      { id: "scl", x: 2, y: 0, label: "SCL (clock)" },
+      { id: "sda", x: 3, y: 0, label: "SDA (data)" },
+      { id: "xda", x: 4, y: 0, label: "XDA (not used)" },
+      { id: "xcl", x: 5, y: 0, label: "XCL (not used)" },
+      { id: "ad0", x: 6, y: 0, label: "AD0 (address)" },
+      { id: "int", x: 7, y: 0, label: "INT (not simulated)" },
+    ],
+    box: { x: -0.8, y: -7, w: 8.6, h: 7.6 },
+    defaults: { pitch: 0, roll: 0, celsius: 25 },
+    props: [
+      { key: "pitch", label: "Pitch (about Y)", kind: "range", min: -90, max: 90, step: 1, unit: "°", live: true, lowLabel: "−90°", highLabel: "90°" },
+      { key: "roll", label: "Roll (about X)", kind: "range", min: -180, max: 180, step: 1, unit: "°", live: true, lowLabel: "−180°", highLabel: "180°" },
+      { key: "celsius", label: "Temperature", kind: "range", min: -40, max: 85, step: 1, unit: "°C", live: true, lowLabel: "−40 °C", highLabel: "85 °C" },
+    ],
+    learn: {
+      what: "It feels acceleration and rotation along three axes, like the sensor that turns a phone's screen. Lying still it only feels gravity, 1 g straight up. How that is shared between X, Y and Z tells the tilt. The gyroscope measures how fast it turns, in degrees a second, and reads 0 when it stops.",
+      wiring: "VCC to 5V, GND to GND, SCL to A5 and SDA to A4. Its address is 0x68; joining AD0 to 3.3V makes it 0x69. It starts asleep, so a sketch must first write 0 to register 0x6B. Then read 14 bytes from register 0x3B. At first 16384 means 1 g, and 131 means 1 degree a second.",
+      limits: "Move a slider and the board turns there smoothly, at up to 180 degrees a second. Only gravity is felt, not shaking, and there is no yaw. A real one has noise and small offsets, and adding up its gyroscope readings drifts over time; this one is exact. The INT pin, FIFO buffer and built-in motion processor (DMP) are not simulated, so libraries that use them will not work.",
+    },
+  },
+  {
+    type: "soil",
+    name: "Soil moisture sensor",
+    category: "Input",
+    blurb: "Capacitive, analog output",
+    pins: [
+      { id: "gnd", x: 0, y: 0, label: "GND" },
+      { id: "vcc", x: 1, y: 0, label: "VCC (3.3 to 5.5 V)" },
+      { id: "aout", x: 2, y: 0, label: "AOUT (analog)" },
+    ],
+    box: { x: -8.4, y: -0.6, w: 18.8, h: 40 },
+    defaults: { moisture: 40 },
+    props: [
+      { key: "moisture", label: "Soil moisture", kind: "range", min: 0, max: 100, step: 1, unit: "%", live: true, lowLabel: "Bone dry", highLabel: "Soaked" },
+    ],
+    learn: {
+      what: "It tells how wet soil is without any bare metal touching it. Two copper areas inside the blade form a capacitor, and water around them raises its capacitance. The module turns that into a voltage that goes down as the soil gets wetter: about 2.5 V in dry air and 1.3 V in water.",
+      wiring: "VCC to 5V, GND to GND and AOUT to an analog pin such as A0. analogRead() gives about 520 when dry and 260 when soaked, so a lower number means wetter. Use map() to turn it into a percentage.",
+      limits: "Each sensor, and each kind of soil, reads differently: note the number in air and in a glass of water, and use those two in the sketch. Here the voltage falls evenly between the two; a real one does so only roughly. Keep the parts at the top dry: only the blade is waterproof.",
     },
   },
 ];

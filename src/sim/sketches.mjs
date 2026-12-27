@@ -769,4 +769,188 @@ void loop() {
   delay(20);
 }
 `,
+
+  joystick: `// Joystick: two analog readings say how far the stick is tilted.
+// Pushing the stick down closes a switch.
+
+const int X_PIN = A0;
+const int Y_PIN = A1;
+const int SW_PIN = 2;
+
+void setup() {
+  Serial.begin(9600);
+  pinMode(SW_PIN, INPUT_PULLUP);    // HIGH until the switch joins the pin to GND
+  pinMode(LED_BUILTIN, OUTPUT);
+}
+
+void loop() {
+  int x = analogRead(X_PIN);        // 0 = left, 1023 = right
+  int y = analogRead(Y_PIN);        // 0 = up, 1023 = down
+  bool pushed = digitalRead(SW_PIN) == LOW;
+
+  Serial.print("x ");
+  Serial.print(x);
+  Serial.print("  y ");
+  Serial.print(y);
+
+  // Leave a gap around the middle (512), since a real stick never rests exactly there.
+  if (x < 400) Serial.print("  left");
+  if (x > 624) Serial.print("  right");
+  if (y < 400) Serial.print("  up");
+  if (y > 624) Serial.print("  down");
+  if (pushed) Serial.print("  pushed");
+  Serial.println();
+
+  digitalWrite(LED_BUILTIN, pushed);
+  delay(200);
+}
+`,
+
+  encoder: `// Rotary encoder: count the clicks of a knob that has no end.
+// An interrupt runs onClick() the moment CLK goes LOW, whatever loop() is doing.
+
+const int CLK = 2;     // pins 2 and 3 can call interrupts
+const int DT = 3;
+const int SW = 4;
+
+volatile int clicks = 0;     // volatile: an interrupt changes it
+int shown = -1;
+
+void onClick() {
+  if (digitalRead(DT) == HIGH) clicks++;   // CLK went first: clockwise
+  else clicks--;                           // DT went first: anticlockwise
+}
+
+void setup() {
+  Serial.begin(9600);
+  pinMode(CLK, INPUT);          // the module has resistors for these two
+  pinMode(DT, INPUT);
+  pinMode(SW, INPUT_PULLUP);    // but not for its push switch
+  attachInterrupt(digitalPinToInterrupt(CLK), onClick, FALLING);
+}
+
+void loop() {
+  if (digitalRead(SW) == LOW) clicks = 0;
+
+  int now = clicks;
+  if (now != shown) {
+    Serial.print("Clicks: ");
+    Serial.println(now);
+    shown = now;
+  }
+}
+`,
+
+  intruder: `// Motion alarm: a PIR sensor says when someone moves.
+
+const int SENSOR = 2;
+const int BUZZER = 8;
+
+bool wasMoving = false;
+
+void setup() {
+  Serial.begin(9600);
+  pinMode(SENSOR, INPUT);
+  pinMode(BUZZER, OUTPUT);
+  Serial.println("Waiting for the sensor to settle...");
+  delay(2000);                    // a real one needs up to 60 seconds
+  Serial.println("On guard");
+}
+
+void loop() {
+  bool moving = digitalRead(SENSOR) == HIGH;
+  digitalWrite(BUZZER, moving);
+
+  if (moving != wasMoving) {      // print only when something changes
+    Serial.println(moving ? "Someone moved!" : "All quiet");
+    wasMoving = moving;
+  }
+}
+`,
+
+  tilt: `// Tilt meter: read an MPU-6050 with nothing but the Wire library.
+#include <Wire.h>
+
+const int MPU = 0x68;      // 0x69 if its AD0 pin is joined to 3.3V
+
+void setup() {
+  Serial.begin(9600);
+  Wire.begin();
+  Wire.beginTransmission(MPU);
+  Wire.write(0x6B);        // the power register
+  Wire.write(0);           // 0 wakes the chip up
+  if (Wire.endTransmission() != 0) {
+    Serial.println("No MPU-6050 found. Check SDA, SCL and the power.");
+    for (;;) {}            // stop here
+  }
+}
+
+// Every measurement is two bytes, the high one first.
+int readWord() {
+  int high = Wire.read();
+  int low = Wire.read();
+  return (high << 8) | low;
+}
+
+void loop() {
+  Wire.beginTransmission(MPU);
+  Wire.write(0x3B);                  // where the measurements start
+  Wire.endTransmission(false);       // keep the bus for the next line
+  Wire.requestFrom(MPU, 14);
+
+  float ax = readWord() / 16384.0;   // 16384 means 1 g
+  float ay = readWord() / 16384.0;
+  float az = readWord() / 16384.0;
+  float celsius = readWord() / 340.0 + 36.53;
+  float gx = readWord() / 131.0;     // 131 means 1 degree a second
+  float gy = readWord() / 131.0;
+  float gz = readWord() / 131.0;
+
+  // Gravity always points down, so how the axes share it gives the angles.
+  float pitch = atan2(-ax, sqrt(ay * ay + az * az)) * 180 / PI;
+  float roll = atan2(ay, az) * 180 / PI;
+
+  Serial.print("pitch ");
+  Serial.print(pitch, 1);
+  Serial.print("  roll ");
+  Serial.print(roll, 1);
+  Serial.print("  turning ");
+  Serial.print(sqrt(gx * gx + gy * gy + gz * gz), 0);
+  Serial.print(" deg/s  ");
+  Serial.print(celsius, 1);
+  Serial.println(" C");
+  delay(200);
+}
+`,
+
+  plant: `// Plant monitor: read a soil moisture sensor and say when to water.
+
+const int SENSOR = A0;
+
+// Your own sensor will differ: note its reading in air and in a glass of water.
+const int DRY = 520;
+const int WET = 260;
+
+void setup() {
+  Serial.begin(9600);
+  pinMode(LED_BUILTIN, OUTPUT);
+}
+
+void loop() {
+  int reading = analogRead(SENSOR);                // lower means wetter
+  int percent = map(reading, DRY, WET, 0, 100);
+  percent = constrain(percent, 0, 100);
+
+  Serial.print("reading ");
+  Serial.print(reading);
+  Serial.print("  moisture ");
+  Serial.print(percent);
+  Serial.print(" %");
+
+  bool thirsty = percent < 30;
+  digitalWrite(LED_BUILTIN, thirsty);
+  Serial.println(thirsty ? "  water me!" : "");
+  delay(500);
+}
+`,
 };

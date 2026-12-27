@@ -40,11 +40,11 @@ describe("sparse solver", () => {
       );
     }
     const engine = new Engine();
-    const t = performance.now();
+    const t = process.cpuUsage(); // CPU time, so a busy machine does not matter
     let s = engine.advance(doc, new Set(), 0.02);
     for (let i = 0; i < 14; i++) s = engine.advance(doc, new Set(), 0.02);
     // The full-matrix solver took about two seconds here; allow slow machines plenty of room.
-    expect(performance.now() - t).toBeLessThan(1200);
+    expect(process.cpuUsage(t).user / 1000).toBeLessThan(1200);
     for (let i = 0; i < 40; i++) expect(s.parts[`l${i}`].i).toBeCloseTo(s.parts.l0.i, 9);
     expect(s.parts.l0.i).toBeGreaterThan(0.005);
   });

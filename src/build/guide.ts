@@ -73,6 +73,11 @@ const REAL: Partial<Record<PartType, (p: Part) => { name: string; note?: string 
   matrix8x8: () => ({ name: "MAX7219 8×8 LED matrix module", note: "with input pins VCC, GND, DIN, CS, CLK; DOUT is on the opposite edge" }),
   bargraph: (p) => ({ name: `10-segment LED bar graph, ${String(p.props.color)}`, note: "20-pin DIP; the side with the printed part number is normally the anodes" }),
   scope: () => ({ name: "Oscilloscope", note: "a bench instrument for checking signals, not a part of the circuit" }),
+  joystick: () => ({ name: "Analog joystick module (KY-023)", note: "5 pins: GND, +5V, VRx, VRy, SW; female-to-male jumper wires suit its header" }),
+  rotary: () => ({ name: "Rotary encoder module (KY-040)", note: "5 pins: CLK, DT, SW, +, GND; one with a push switch and 20 clicks per turn" }),
+  pir: () => ({ name: "HC-SR501 PIR motion sensor", note: "3 pins; lift off the white dome to see their names, as the order varies" }),
+  mpu6050: () => ({ name: "MPU-6050 accelerometer and gyroscope module (GY-521)", note: "8 pins, of which you need VCC, GND, SCL and SDA; the pins often need soldering" }),
+  soil: () => ({ name: "Capacitive soil moisture sensor (v1.2 or similar)", note: "3-wire cable included with most; the two-pronged resistive kind is cheaper but soon corrodes" }),
 };
 
 function partName(p: Part): { name: string; note?: string } {
@@ -146,6 +151,12 @@ export function buildGuide(doc: Doc): Guide {
   if (has("l293d")) checks.push("Join all the grounds: the motor battery's −, the L293D's GND pins and the Arduino's GND. Keep the motor supply (VCC2) separate from the Arduino's 5V. The chip gets warm in use, which is normal; if it is too hot to touch, disconnect the battery.");
   if (has("matrix8x8")) checks.push("Wire the LED matrix's input side (DIN, not DOUT). If the picture comes out turned or mirrored, your module's LEDs are wired in another order: turn the module, or swap rows and bits in the sketch.");
   if (has("bargraph")) checks.push("If the bar graph stays dark, turn it round: its two sides look almost the same, and LEDs only light one way.");
+  if (has("joystick")) checks.push("Hold the joystick with its pins on the left, or left, right, up and down will be swapped around.");
+  if (has("rotary")) checks.push("If the encoder counts backwards, swap its CLK and DT wires. If it sometimes counts twice, put a 100 nF capacitor from CLK to GND and another from DT to GND: real contacts bounce.");
+  if (has("pir")) checks.push("Give the motion sensor a minute to settle after switching on. Turn its two small knobs gently, and start with the hold time (Tx) at its shortest.");
+  if (has("mpu6050")) checks.push("Lay the accelerometer flat to test it: Z should read about 16384 and X and Y near 0. A real one is off by a few hundred, so note what yours shows and subtract it.");
+  if (has("mpu6050") && has("rtc")) checks.push("The accelerometer and the clock module both use I²C address 0x68. Join the accelerometer's AD0 pin to 3.3V, not 5V, to move it to 0x69.");
+  if (has("soil")) checks.push("Push the soil sensor in only up to the line on its blade, and keep the electronics above it dry. Before relying on it, note its reading in air and in a glass of water, and put those two numbers in the sketch.");
   if (parts.some((p) => p.type in BATTERIES)) checks.push("Connect the battery last, after you have checked everything else. Never join the two battery leads directly: that is a short circuit and the battery will get hot.");
   if (onBoard && doc.wires.some((w) => onBoard(w.a) && onBoard(w.b))) checks.push("Press each wire and part firmly into its hole. A loose lead is the most common reason a circuit does not work.");
   checks.push("Before you power it on, compare every wire with this list, one at a time, and tick it off.");

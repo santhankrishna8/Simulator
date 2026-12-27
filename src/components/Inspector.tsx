@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { LESSONS, lessonById } from "@/lessons";
+import InputControls from "./InputControls";
 import LessonCard from "./LessonCard";
 import { BATTERIES, CATALOG, LED_COLORS, formatSI, parseSI, type PropDef } from "@/sim/catalog";
 import type { Warning } from "@/sim/engine";
@@ -226,6 +227,7 @@ function PartPanel({ part }: { part: Part }) {
             Fit a new {def.name.toLowerCase()}
           </button>
         )}
+        <InputControls part={part} />
         {def.props.map((p) => (
           <PropControl key={p.key} part={part} def={p} />
         ))}
