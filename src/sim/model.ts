@@ -1,5 +1,6 @@
 import { BATTERIES, CATALOG, HOLE_BY_ID, LED_COLORS, type PartType, type PinDef } from "./catalog";
 import { DEVICE_SUPPLY, KEYPAD, UNO_PIN_IDS } from "./pins";
+import { l293dElems } from "./l293d";
 import type { Elem } from "./solver";
 
 export type Rot = 0 | 1 | 2 | 3;
@@ -159,6 +160,8 @@ export interface DeviceHandle {
   load?: Extract<Elem, { k: "R" }>;
   /** Output pin drivers, by pin id. */
   drivers: Map<string, Extract<Elem, { k: "V" }>>;
+  /** Switches inside the device, by name; the engine opens and closes them each step. */
+  switches?: Map<string, Extract<Elem, { k: "R" }>>;
   /** Supply nodes; a keypad has none. */
   vcc?: number;
   gnd?: number;
@@ -265,6 +268,7 @@ export function compile(doc: Doc, rt: Runtime): Compiled {
     union(`${p.id}.5v`, `${p.id}.ioref`);
   }
   for (const p of doc.parts) if (p.type === "sevenseg") union(`${p.id}.com1`, `${p.id}.com2`);
+  for (const p of doc.parts) if (p.type === "l293d") for (const g of ["gnd2", "gnd3", "gnd4"]) union(`${p.id}.gnd1`, `${p.id}.${g}`);
 
   // Ground is the Uno's GND if there is one, otherwise the first battery's negative terminal.
   const board = doc.parts.find((p) => p.type === "uno");
@@ -390,7 +394,8 @@ export function compile(doc: Doc, rt: Runtime): Compiled {
       case "neopixel":
       case "shiftreg":
       case "rtc":
-      case "stepper": {
+      case "stepper":
+      case "l293d": {
         const sup = DEVICE_SUPPLY[p.type];
         const vcc = N(id, sup.vcc), gnd = N(id, sup.gnd);
         const handle: DeviceHandle = { drivers: new Map(), vcc, gnd };
@@ -410,6 +415,11 @@ export function compile(doc: Doc, rt: Runtime): Compiled {
         }
         // Each ULN2003 input is a transistor's base behind 2.7 kΩ: about 1.3 mA from a 5 V pin.
         if (p.type === "stepper") for (const pin of ["in1", "in2", "in3", "in4"]) elems.push({ k: "R", a: N(id, pin), b: gnd, r: 3700, part: id, tag: "load" });
+        if (p.type === "l293d") {
+          const inside = l293dElems(id, (pin) => N(id, pin), extra);
+          elems.push(...inside.elems);
+          handle.switches = inside.switches;
+        }
         devices.set(id, handle);
         break;
       }

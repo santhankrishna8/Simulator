@@ -69,6 +69,7 @@ const REAL: Partial<Record<PartType, (p: Part) => { name: string; note?: string 
   shiftreg: () => ({ name: "74HC595 shift register", note: "16-pin DIP; the notch marks the end with pins 1 and 16" }),
   rtc: () => ({ name: "DS3231 real-time clock module", note: "with a CR2032 cell (see the check below if yours has a charging circuit)" }),
   stepper: () => ({ name: "28BYJ-48 stepper motor, 5 V, with ULN2003 driver board", note: "sold as a pair; the motor's plug fits the board one way round" }),
+  l293d: () => ({ name: "L293D motor driver", note: "16-pin DIP; the notch marks the end with pins 1 and 16. The version with a D has the protection diodes built in" }),
   scope: () => ({ name: "Oscilloscope", note: "a bench instrument for checking signals, not a part of the circuit" }),
 };
 
@@ -140,6 +141,7 @@ export function buildGuide(doc: Doc): Guide {
   if (has("shiftreg")) checks.push("Place a 100 nF capacitor between the shift register's VCC and GND pins, close to the chip.");
   if (has("rtc")) checks.push("Many clock modules (marked ZS-042) try to charge their coin cell, which is unsafe with an ordinary CR2032. Use a rechargeable LIR2032, or remove the module's charging diode or resistor.");
   if (has("stepper")) checks.push("Plug the stepper motor into its driver board, and leave the board's jumper on. If the motor only hums, check IN1 to IN4 against the sketch: the Stepper library takes them in the order IN1, IN3, IN2, IN4.");
+  if (has("l293d")) checks.push("Join all the grounds: the motor battery's −, the L293D's GND pins and the Arduino's GND. Keep the motor supply (VCC2) separate from the Arduino's 5V. The chip gets warm in use, which is normal; if it is too hot to touch, disconnect the battery.");
   if (parts.some((p) => p.type in BATTERIES)) checks.push("Connect the battery last, after you have checked everything else. Never join the two battery leads directly: that is a short circuit and the battery will get hot.");
   if (onBoard && doc.wires.some((w) => onBoard(w.a) && onBoard(w.b))) checks.push("Press each wire and part firmly into its hole. A loose lead is the most common reason a circuit does not work.");
   checks.push("Before you power it on, compare every wire with this list, one at a time, and tick it off.");

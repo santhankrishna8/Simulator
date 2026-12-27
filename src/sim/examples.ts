@@ -416,6 +416,22 @@ function deviceExamples(): Example[] {
       w(pin("step", "in1"), U("d8"), BLUE), w(pin("step", "in2"), U("d9"), GREEN2), w(pin("step", "in3"), U("d10"), YELLOW), w(pin("step", "in4"), U("d11"), ORANGE),
     ],
   );
+  const motorknob = make(
+    "motorknob", "Motor speed and direction",
+    "An L293D runs the motor from its own battery. Turn the knob left or right of the middle.",
+    [
+      board(), uno(-33, -4), p("bat", "batteryAA4", -14, 46), p("drv", "l293d", 12, 11), p("mot", "motor", 38, 16),
+      p("pot1", "pot", 24, 8, { ohms: 10000, t: 0.9 }),
+    ],
+    [
+      w(pin("bat", "pos"), hole(1, 17), RED), w(pin("bat", "neg"), hole(1, 18), BLACK),
+      w(U("5v"), hole(2, 1), RED), w(U("gnd2"), hole(2, 2), BLACK), w(U("gnd3"), hole(2, 18), BLACK),
+      w(hole(12, 5), hole(11, 1), RED), w(hole(15, 14), hole(15, 18), BLACK), w(hole(19, 14), hole(19, 17), RED),
+      w(U("d9"), hole(12, 15), YELLOW), w(U("d8"), hole(13, 15), BLUE), w(U("d7"), hole(18, 15), GREEN2),
+      w(hole(14, 13), pin("mot", "pos"), RED), w(hole(17, 13), pin("mot", "neg"), BLACK),
+      w(hole(24, 5), hole(23, 2), BLACK), w(hole(26, 5), hole(26, 1), RED), w(U("a0"), hole(25, 7), ORANGE),
+    ],
+  );
 
-  return [rgb, sevenseg, servo, servoKnob, ultrasonic, lcdhello, pwmscope, plotter, i2cscan, oledhello, weather, rainbow, codelock, shiftcount, clock, stepturn];
+  return [rgb, sevenseg, servo, servoKnob, ultrasonic, lcdhello, pwmscope, plotter, i2cscan, oledhello, weather, rainbow, codelock, shiftcount, clock, stepturn, motorknob];
 }

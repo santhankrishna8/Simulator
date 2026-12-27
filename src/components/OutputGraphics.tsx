@@ -79,3 +79,34 @@ export function StepperGfx({ live }: { live?: PartLive }) {
     </g>
   );
 }
+
+/** Which way a shaft is turning, for when it is too fast to see. */
+export function TurnArrow({ x, y, r, rpm }: { x: number; y: number; r: number; rpm: number }) {
+  if (Math.abs(rpm) < 60) return null;
+  const a = r * Math.SQRT1_2;
+  return (
+    <g transform={`translate(${x} ${y}) scale(${rpm > 0 ? 1 : -1} 1)`} fill="none" strokeLinecap="round" strokeLinejoin="round">
+      {[["#fff", 6], ["#0a4f58", 3]].map(([c, w]) => (
+        <path key={c} d={`M${-a} ${-a} A${r} ${r} 0 0 1 ${a} ${-a} M${a - 8.5} ${-a - 1} L${a} ${-a} L${a + 1} ${-a - 8.5}`} stroke={String(c)} strokeWidth={Number(w)} />
+      ))}
+    </g>
+  );
+}
+
+export function L293dGfx() {
+  return (
+    <g>
+      {Array.from({ length: 8 }, (_, i) => (
+        <g key={i}>
+          <rect x={i * 10 - 1.5} y={-31} width={3} height={7} fill="url(#g-metal-h)" />
+          <rect x={i * 10 - 1.5} y={-6} width={3} height={7} fill="url(#g-metal-h)" />
+        </g>
+      ))}
+      <rect x={-6} y={-26} width={82} height={22} rx={1.5} fill="#232528" />
+      <rect x={-6} y={-26} width={82} height={22} rx={1.5} fill="url(#g-shade-v)" opacity={0.3} />
+      <path d="M-6 -18.5 A3.5 3.5 0 0 1 -6 -11.5" fill="#0d0e0f" />
+      <circle cx={0} cy={-8.5} r={1.3} fill="#5a5f64" />
+      <text x={37} y={-12} fontSize={8} fill="#c9ced2" textAnchor="middle" fontFamily={MONO}>L293D</text>
+    </g>
+  );
+}

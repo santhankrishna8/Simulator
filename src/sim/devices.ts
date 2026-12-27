@@ -49,6 +49,8 @@ export interface DeviceEnv {
   dt: number;
   /** Supply minus ground, in volts. */
   vcc: number;
+  /** Current through one of the device's switches, in amps. */
+  amps(name: string): number;
   /** Total current drawn from the backlight diode, for the LCD. */
   backlightAmps: number;
 }
@@ -90,6 +92,11 @@ export abstract class Device {
   driver(pin: string, vcc: number): { v: number; r: number } {
     void vcc;
     return { v: this.outputs[pin] ? 5 : 0, r: this.powered ? 50 : OPEN };
+  }
+  /** Resistance of one of the switches inside the device. */
+  ohms(name: string): number {
+    void name;
+    return OPEN;
   }
   /** Advance analog behaviour (motion, power) by one solver step. */
   step(env: DeviceEnv): void {

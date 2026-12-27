@@ -12,7 +12,7 @@ function rig() {
   let us = 0;
   let nextStep = 200;
   const motor = new Stepper({ cycles: () => (us * CPU_HZ) / 1e6, schedule: () => {}, drive: () => {} });
-  const env = (dt: number) => ({ v: () => 0, dt, vcc: 5, backlightAmps: 0 });
+  const env = (dt: number) => ({ v: () => 0, dt, vcc: 5, amps: () => 0, backlightAmps: 0 });
   motor.step(env(1e-9));
   const wait = (micro: number) => {
     const end = us + micro;
@@ -72,7 +72,7 @@ describe("stepper motor", () => {
     expect(r.motor.warnings()).toEqual([]);
     for (const micro of [1600, 1000, 300, 30]) {
       r.go(FULL, 400, micro);
-      r.motor.step({ v: () => 0, dt: 1e-9, vcc: 5, backlightAmps: 0 });
+      r.motor.step({ v: () => 0, dt: 1e-9, vcc: 5, amps: () => 0, backlightAmps: 0 });
       expect(r.motor.live().extra!.State, `${micro} µs`).toBe("Stalled: stepped too fast");
       expect(r.turned - ok, `${micro} µs`).toBeLessThan(6);
       r.wait(600_000);

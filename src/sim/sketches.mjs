@@ -631,4 +631,30 @@ void loop() {
   delay(500);
 }
 `,
+
+  motorknob: `// Motor driver: a knob sets the speed and direction. The middle is stop.
+const int ENABLE = 9;     // EN1,2: PWM here sets the speed
+const int IN1 = 8;        // 1A
+const int IN2 = 7;        // 2A
+
+int speed = 0;            // -255 full speed back, 0 stop, 255 full speed forward
+
+void setup() {
+  pinMode(ENABLE, OUTPUT);
+  pinMode(IN1, OUTPUT);
+  pinMode(IN2, OUTPUT);
+}
+
+void loop() {
+  int target = map(analogRead(A0), 0, 1023, -255, 255);
+  if (abs(target) < 40) target = 0;             // an easy-to-find stop in the middle
+
+  speed += constrain(target - speed, -2, 2);    // change gently: sudden reversals draw a lot of current
+
+  digitalWrite(IN1, speed > 0);                 // one input high and one low picks the direction
+  digitalWrite(IN2, speed < 0);
+  analogWrite(ENABLE, abs(speed));
+  delay(10);
+}
+`,
 };

@@ -8,7 +8,7 @@ import { OLED_H, OLED_W, pixel } from "@/sim/ssd1306";
 import type { Part } from "@/sim/model";
 import { KEYPAD } from "@/sim/pins";
 import { useStore } from "@/store";
-import { StepperGfx } from "./OutputGraphics";
+import { L293dGfx, StepperGfx, TurnArrow } from "./OutputGraphics";
 
 /** SVG units per grid unit (0.1 inch). */
 export const U = 10;
@@ -371,6 +371,7 @@ function Motor({ live }: GProps) {
         <circle cx={10} cy={-70} r={5.5} fill="#f1f3f4" stroke="#7d848a" strokeWidth={0.6} />
         <circle cx={10} cy={-70} r={1.6} fill="#7d848a" />
       </g>
+      <TurnArrow x={10} y={-70} r={31} rpm={live?.rpm ?? 0} />
     </g>
   );
 }
@@ -1170,5 +1171,6 @@ export function PartGraphic({ part, live }: GProps) {
     case "motor": return <Motor part={part} live={live} />;
     case "meter": return <Meter part={part} live={live} />;
     case "stepper": return <StepperGfx live={live} />;
+    case "l293d": return <L293dGfx />;
   }
 }

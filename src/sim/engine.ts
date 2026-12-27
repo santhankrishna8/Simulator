@@ -3,6 +3,7 @@ import {
   Device, Dht11, HcSr04, I2cDevice, Keypad, Lcd1602, NeoPixel, Oled, Rtc, Servo, ShiftReg, type DeviceCtx, type DeviceLive,
 } from "./devices";
 import type { I2cSlave } from "./i2c";
+import { L293d } from "./l293d";
 import { CPU_HZ, Mcu, UNO_PIN_IDS, makeEeprom, parseHex, type PinMode } from "./mcu";
 import { compile, type Compiled, type Doc, type PinRef, type Runtime, type UnoHandle } from "./model";
 import { DEVICE_SUPPLY, I2C_SCL, I2C_SDA, isDevice } from "./pins";
@@ -110,6 +111,7 @@ const DEVICE_INFO: Record<string, { name: string; volts: string; make: new (ctx:
   rtc: { name: "Clock module", volts: "2.3 to 5.5", make: Rtc },
   keypad: { name: "Keypad", volts: "no", make: Keypad },
   stepper: { name: "Stepper motor", volts: "about 5", make: Stepper },
+  l293d: { name: "Motor driver", volts: "4.5 to 7", make: L293d },
 };
 
 const OFF = 1e9; // ohms: an unpowered or high-impedance pin
@@ -425,6 +427,7 @@ export class Engine {
         e.v = d.v;
         e.r = d.r;
       });
+      h.switches?.forEach((e, name) => (e.r = dev.ohms(name)));
     });
   }
 
@@ -455,7 +458,11 @@ export class Engine {
       let backlightAmps = 0;
       const dm = this.chanNow.get(id)?.bl;
       if (dm !== undefined) backlightAmps = dm;
-      dev.step({ v: pinV, dt, vcc, backlightAmps });
+      const amps = (name: string) => {
+        const e = h.switches?.get(name);
+        return e ? (v[e.a] - v[e.b]) / e.r : 0;
+      };
+      dev.step({ v: pinV, dt, vcc, amps, backlightAmps });
     });
   }
 
@@ -925,7 +932,8 @@ export class Engine {
         case "shiftreg":
         case "rtc":
         case "oled":
-        case "stepper": {
+        case "stepper":
+        case "l293d": {
           const dev = this.devices.get(id);
           const sup = DEVICE_SUPPLY[part.type];
           const supply = nv(id, sup.vcc) - nv(id, sup.gnd);
