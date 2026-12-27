@@ -9,12 +9,14 @@ import { EXAMPLES, type Example } from "./sim/examples";
 import { SKETCHES } from "./sim/sketches.mjs";
 import { evaluateStep, type StepResult } from "./lessons/evaluate";
 import { lessonById, solutionChain } from "./lessons";
+import { copyParts, moveParts, pasteClip, removeParts, type Clip } from "./edit";
+import { shelf, type ProjectMeta } from "./projects";
 import { buildNets, type Nets } from "./lessons/nets";
 import type { Frame } from "./lessons/types";
 import { describeBench } from "./tutor/describe";
-import type { Project } from "./share/sanitize";
+import { LIMITS, type Project } from "./share/sanitize";
 import {
-  collides, holeMap, occupiedHoles, partsOnBoard, refPos, WIRE_COLORS,
+  collides, holeMap, occupiedHoles, refPos, WIRE_COLORS,
   type Doc, type Part, type PinRef, type Rot,
 } from "./sim/model";
 
@@ -48,13 +50,21 @@ export interface Build {
   bundled?: boolean;
 }
 
+/** One step of history. The sketch is recorded only when the step changed it too. */
+interface Step {
+  doc: Doc;
+  code?: string;
+}
+
 const SERIAL_LIMIT = 30_000;
 
 interface State {
   doc: Doc;
-  past: Doc[];
-  future: Doc[];
+  past: Step[];
+  future: Step[];
   selection: Selection;
+  /** Every part selected, when there is more than one. See `selectedParts`. */
+  group: string[];
   running: boolean;
   snapshot: Snapshot | null;
   /** Animation phase per wire for the current-flow overlay. */
@@ -72,8 +82,6 @@ interface State {
 
   /* ----- sketch ----- */
   code: string;
-  /** Set while the code is an unchanged example, so its bundled program can be used. */
-  exampleId: string | null;
   /** The source that is currently flashed on the board; differs from `code` after edits. */
   builtCode: string | null;
   hex: string | null;
@@ -84,6 +92,18 @@ interface State {
   dockOpen: boolean;
   dockTab: "code" | "serial" | "plotter";
   dockH: number;
+
+  /* ----- projects ----- */
+  /** The project on the bench. Everything done to it is saved as it happens. */
+  project: ProjectMeta;
+  projects: ProjectMeta[];
+  projectsOpen: boolean;
+  openProjects(open: boolean): void;
+  newProject(): void;
+  openProject(id: string): void;
+  renameProject(id: string, name: string): void;
+  duplicateProject(id: string): void;
+  deleteProject(id: string): void;
 
   /* ----- lessons ----- */
   /** The lesson being followed. `step` equals the step count once the lesson is finished. */
@@ -134,14 +154,22 @@ interface State {
   sendSerial(text: string): void;
   clearSerial(): void;
 
-  commit(doc: Doc): void;
+  /** Replace the bench as one undoable step; pass `code` when the step replaces the sketch too. */
+  commit(doc: Doc, code?: string): void;
   undo(): void;
   redo(): void;
-  load(doc: Doc): void;
   select(sel: Selection): void;
   addPart(type: PartType, x: number, y: number): string | null;
   /** Move a part (and anything riding on it) to a new position; false if blocked. */
   movePart(id: string, x: number, y: number, from: Doc): boolean;
+  /** Shift the selected parts by whole grid steps. */
+  nudge(dx: number, dy: number): void;
+  /** Add a part to the selection, or take it out. */
+  toggleSelected(id: string): void;
+  selectParts(ids: string[]): void;
+  copySelected(): boolean;
+  paste(): void;
+  duplicateSelected(): void;
   rotateSelected(): void;
   deleteSelected(): void;
   setProp(id: string, key: string, value: number | string, record?: boolean): void;
@@ -156,12 +184,14 @@ interface State {
   set(partial: Partial<State>): void;
 }
 
-const STORAGE_KEY = "simulator.doc.v1";
-const SKETCH_KEY = "simulator.sketch.v1";
 const DEFAULT_CODE = `void setup() {\n  // runs once\n}\n\nvoid loop() {\n  // runs forever\n}\n`;
 const LESSON_KEY = "simulator.lessons.v1";
 let netsCache: { doc: Doc | null; nets: Nets } = { doc: null, nets: { net: () => undefined, resolve: () => [], groups: () => [] } };
 let tutorAbort: AbortController | null = null;
+/** Goes up whenever a different bench or sketch is put down, so late answers about the old one are dropped. */
+let benchTick = 0;
+let clipboard: Clip | null = null;
+let storageWarned = false;
 let idCounter = 0;
 const newId = (prefix: string) => `${prefix}${Date.now().toString(36)}${(idCounter++).toString(36)}`;
 
@@ -169,40 +199,19 @@ function initialDoc(): Doc {
   return structuredClone(EXAMPLES[0].doc);
 }
 
-export function loadSaved(): Doc | null {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return null;
-    const doc = JSON.parse(raw) as Doc;
-    if (!Array.isArray(doc.parts) || !Array.isArray(doc.wires)) return null;
-    doc.parts = doc.parts.filter((p) => p.type in CATALOG);
-    return doc;
-  } catch {
-    return null;
-  }
+const blankMeta = (name: string): ProjectMeta => ({ id: newId("b"), name, updated: Date.now(), touched: false, parts: 0, hasBoard: false, lesson: null });
+
+/** The selected parts: a group, a single part, or none. */
+export function selectedParts(s: Pick<State, "selection" | "group">): string[] {
+  if (s.selection?.kind !== "part") return [];
+  return s.group.includes(s.selection.id) ? s.group : [s.selection.id];
 }
 
-function saveSketch(s: { code: string; exampleId: string | null; builtCode: string | null; hex: string | null; build?: Build }) {
+function saveLessons(s: { lessonDone: Record<string, number[]> }) {
   try {
-    localStorage.setItem(SKETCH_KEY, JSON.stringify(s));
+    localStorage.setItem(LESSON_KEY, JSON.stringify({ done: s.lessonDone }));
   } catch {
     /* storage unavailable */
-  }
-}
-
-function saveLessons(s: { lessonDone: Record<string, number[]>; lesson: { id: string; step: number } | null }) {
-  try {
-    localStorage.setItem(LESSON_KEY, JSON.stringify({ done: s.lessonDone, current: s.lesson }));
-  } catch {
-    /* storage unavailable */
-  }
-}
-
-function save(doc: Doc) {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(doc));
-  } catch {
-    /* storage unavailable; the circuit still works for this visit */
   }
 }
 
@@ -234,18 +243,98 @@ function bundledIdFor(code: string): string | null {
   return Object.keys(SKETCHES).find((k) => SKETCHES[k as keyof typeof SKETCHES] === code) ?? null;
 }
 
-/** The bundled program for a sketch, if the code is still exactly that sketch. */
-async function bundledHex(id: string, code: string): Promise<string | null> {
-  if ((SKETCHES as Record<string, string>)[id] !== code) return null;
+/** The bundled program for a sketch, if the code is exactly one of the bundled sketches. */
+async function bundledHex(code: string): Promise<string | null> {
+  const id = bundledIdFor(code);
+  if (!id) return null;
   const { PREBUILT } = await import("./sim/prebuilt.generated");
   return PREBUILT[id] ?? null;
 }
 
-export const useStore = create<State>((set, get) => ({
+export const useStore = create<State>((set, get) => {
+  /* ----- saving ----- */
+  const saved = (ok: boolean) => {
+    if (ok || storageWarned || typeof window === "undefined") return;
+    storageWarned = true;
+    get().say("This browser is not saving your work. Download it from Share to keep a copy.");
+  };
+  const saveMeta = (change: Partial<ProjectMeta> = {}) => {
+    const { doc, project } = get();
+    const next: ProjectMeta = {
+      ...project, updated: Date.now(), parts: doc.parts.filter((p) => p.type !== "breadboard").length, hasBoard: doc.parts.some((p) => p.type === "uno"), ...change,
+    };
+    set({ project: next });
+    saved(shelf.saveMeta(next));
+  };
+  const saveDoc = (touched = true) => {
+    const { doc, project } = get();
+    saved(shelf.saveDoc(project.id, doc));
+    saveMeta(touched ? { touched: true } : {});
+  };
+  const saveSketch = () => {
+    const { code, builtCode, hex, build, project } = get();
+    saved(shelf.saveSketch(project.id, { code, builtCode, hex, build: build.status === "ok" ? build : undefined }));
+  };
+
+  /**
+   * Put a bench and its sketch down, stopped and at time zero. Anything still under way for the
+   * old one (a compile, a program being fetched) is forgotten. Without a saved program, a sketch
+   * that is one of the bundled ones gets its program loaded straight away.
+   */
+  const lay = (doc: Doc, code: string, program?: { hex: string; builtCode: string; build?: Build } | null) => {
+    const tick = ++benchTick;
+    get().setRunning(false);
+    sim.reset();
+    sim.send({ t: "doc", doc });
+    sim.send({ t: "program", hex: null });
+    if (program) sim.send({ t: "program", hex: program.hex });
+    set({
+      doc, code, selection: null, group: [], wiring: null, snapshot: null, flow: {}, pressed: new Set(), serial: "", trace: [],
+      hex: program?.hex ?? null, builtCode: program?.builtCode ?? null, build: program?.build ?? { status: "idle", diagnostics: [] },
+    });
+    if (program) return;
+    void bundledHex(code).then((hex) => {
+      if (!hex || tick !== benchTick || get().builtCode !== null || get().code !== code) return;
+      sim.send({ t: "program", hex });
+      set({ hex, builtCode: code, build: { status: "ok", diagnostics: [], bundled: true } });
+      saveSketch();
+      get().evaluateLesson();
+    });
+  };
+
+  /** Open something as a project of its own, in place of the current one only if that was never changed. */
+  const layProject = (name: string, doc: Doc, code: string, change: Partial<ProjectMeta> = {}) => {
+    const old = get().project;
+    lay(structuredClone(doc), code);
+    const kept = old.touched;
+    set({
+      past: [], future: [], project: { ...blankMeta(name), ...(kept ? {} : { id: old.id }), ...change },
+      lesson: change.lesson ?? null, stepResult: null, stepComplete: false, hintOpen: false, fitTick: get().fitTick + 1,
+    });
+    shelf.current = get().project.id;
+    saveDoc(false);
+    saveSketch();
+    return kept ? old : null;
+  };
+  const keptNote = (old: ProjectMeta | null) => (old ? ` “${old.name}” is saved in Projects.` : "");
+  /** "Blink", or "Blink 2" if there is one already. */
+  const freeName = (name: string, except?: string) => {
+    const names = new Set(shelf.list().filter((p) => p.id !== except).map((p) => p.name));
+    let n = name;
+    for (let i = 2; names.has(n); i++) n = `${name} ${i}`;
+    return n;
+  };
+  const setLesson = (lesson: State["lesson"]) => {
+    set({ lesson });
+    saveMeta({ lesson });
+  };
+
+  return {
   doc: initialDoc(),
   past: [],
   future: [],
   selection: null,
+  group: [],
   running: false,
   snapshot: null,
   flow: {},
@@ -258,7 +347,6 @@ export const useStore = create<State>((set, get) => ({
   fitTick: 0,
 
   code: DEFAULT_CODE,
-  exampleId: null,
   builtCode: null,
   hex: null,
   build: { status: "idle", diagnostics: [] },
@@ -276,6 +364,10 @@ export const useStore = create<State>((set, get) => ({
   tutorBusy: false,
   tutorConfigured: null,
 
+  project: { id: "first", name: "My first circuit", updated: 0, touched: false, parts: 0, hasBoard: false, lesson: null },
+  projects: [],
+  projectsOpen: false,
+
   lesson: null,
   lessonDone: {},
   stepResult: null,
@@ -286,8 +378,68 @@ export const useStore = create<State>((set, get) => ({
 
   set: (partial) => set(partial),
 
+  openProjects: (projectsOpen) => set({ projectsOpen, projects: shelf.list() }),
 
+  newProject: () => {
+    const board = EXAMPLES[0].doc.parts.find((p) => p.type === "breadboard")!;
+    const old = layProject(freeName("Untitled", get().project.touched ? undefined : get().project.id), { parts: [structuredClone(board)], wires: [] }, DEFAULT_CODE);
+    set({ projectsOpen: false });
+    get().say(`New project.${keptNote(old)}`);
+  },
 
+  openProject: (id) => {
+    if (id === get().project.id) return set({ projectsOpen: false });
+    const meta = shelf.list().find((p) => p.id === id);
+    const data = shelf.read(id);
+    if (!meta || !data) {
+      set({ projects: shelf.list() });
+      return get().say("That project could not be read.");
+    }
+    const k = data.sketch;
+    lay(data.doc, k?.code ?? DEFAULT_CODE, k?.hex && k.builtCode !== null ? { hex: k.hex, builtCode: k.builtCode, build: k.build } : null);
+    const lesson = meta.lesson && lessonById(meta.lesson.id) ? meta.lesson : null;
+    set({
+      project: meta, past: [], future: [], projectsOpen: false, lesson, stepResult: null, stepComplete: false, hintOpen: false,
+      fitTick: get().fitTick + 1,
+    });
+    shelf.current = id;
+    get().evaluateLesson();
+  },
+
+  renameProject: (id, name) => {
+    const clean = name.trim().slice(0, 60);
+    const meta = shelf.list().find((p) => p.id === id);
+    if (!clean || !meta || meta.name === clean) return;
+    if (id === get().project.id) saveMeta({ name: clean, touched: true });
+    else saved(shelf.saveMeta({ ...meta, name: clean, touched: true }));
+    set({ projects: shelf.list() });
+  },
+
+  duplicateProject: (id) => {
+    const meta = shelf.list().find((p) => p.id === id);
+    const data = shelf.read(id);
+    if (!meta || !data) return;
+    const copy: ProjectMeta = { ...meta, id: newId("b"), name: freeName(`${meta.name} copy`), updated: Date.now(), touched: true };
+    const ok = shelf.saveDoc(copy.id, data.doc) && (!data.sketch || shelf.saveSketch(copy.id, data.sketch)) && shelf.saveMeta(copy);
+    if (!ok) {
+      shelf.remove(copy.id);
+      get().say("There is no room left in this browser to save a copy.");
+    }
+    set({ projects: shelf.list() });
+  },
+
+  deleteProject: (id) => {
+    shelf.remove(id);
+    if (id === get().project.id) {
+      // Stop pointing at the deleted one first, so nothing saves it back.
+      set({ project: { ...get().project, id: newId("b"), touched: false } });
+      const next = shelf.list()[0];
+      if (next) get().openProject(next.id);
+      else get().newProject();
+      set({ projectsOpen: true });
+    }
+    set({ projects: shelf.list() });
+  },
 
   openShare: (shareOpen) => set({ shareOpen }),
   openGuide: (guideOpen) => set({ guideOpen, shareOpen: false }),
@@ -297,28 +449,9 @@ export const useStore = create<State>((set, get) => ({
     const inc = get().incoming;
     if (!inc) return;
     const { doc, code } = inc.project;
-    if (get().lesson) get().exitLesson();
-    sim.send({ t: "run", on: false });
-    sim.reset();
-    sim.send({ t: "program", hex: null });
-    get().commit(structuredClone(doc));
-    const id = bundledIdFor(code);
-    set({
-      incoming: null, code, exampleId: id, selection: null, wiring: null, snapshot: null, flow: {}, pressed: new Set(), running: false, serial: "",
-      fitTick: get().fitTick + 1, hex: null, builtCode: null, build: { status: "idle", diagnostics: [] },
-      ...(doc.parts.some((p) => p.type === "uno") && code.trim() ? { dockOpen: true, dockTab: "code" as const } : {}),
-    });
-    saveSketch({ code, exampleId: id, builtCode: null, hex: null });
-    if (id) {
-      void bundledHex(id, code).then((hex) => {
-        if (!hex || get().exampleId !== id) return;
-        sim.send({ t: "program", hex });
-        const build: Build = { status: "ok", diagnostics: [], bundled: true };
-        set({ hex, builtCode: code, build });
-        saveSketch({ code, exampleId: id, builtCode: code, hex, build });
-      });
-    }
-    get().say(inc.source === "link" ? "Opened the shared project. Undo brings your old bench back." : "Opened your file. Undo brings your old bench back.");
+    const old = layProject(freeName(inc.source === "link" ? "Shared circuit" : "Opened file"), doc, code || DEFAULT_CODE, { touched: true });
+    set({ incoming: null, ...(doc.parts.some((p) => p.type === "uno") && code.trim() ? { dockOpen: true, dockTab: "code" as const } : {}) });
+    get().say(`${inc.source === "link" ? "Opened the shared project." : "Opened your file."}${keptNote(old)}`);
   },
 
   openTutor: (tutorOpen) => {
@@ -397,37 +530,34 @@ export const useStore = create<State>((set, get) => ({
   startLesson: (id, step = 0) => {
     const lesson = lessonById(id);
     if (!lesson) return;
-    const fresh = step === 0;
-    sim.send({ t: "run", on: false });
-    sim.reset();
-    sim.send({ t: "program", hex: null });
-    if (fresh) {
-      get().commit(structuredClone(lesson.start.doc));
-      set({ code: lesson.start.code, exampleId: bundledIdFor(lesson.start.code) });
+    const at = Math.max(0, Math.min(lesson.steps.length, step));
+    const name = `Lesson: ${lesson.title}`;
+    const here = get().project.lesson?.id === id;
+    const before = shelf.list().find((p) => p.lesson?.id === id);
+    if (at > 0 && !here && before) get().openProject(before.id);
+    if (at > 0 && (here || before) && get().project.lesson?.id === id) {
+      setLesson({ id, step: at });
+      set({ stepResult: null, stepComplete: false, hintOpen: false, trace: [] });
+    } else {
+      // Starting in the middle with no bench to go back to: lay out what the earlier steps built.
+      const state = at === 0 ? lesson.start : solutionChain(lesson)[at];
+      layProject(freeName(name, get().project.touched ? undefined : get().project.id), state.doc, state.code, { lesson: { id, step: at } });
     }
-    set({
-      lesson: { id, step },
-      stepResult: null, stepComplete: false, hintOpen: false, libraryOpen: false, trace: [],
-      selection: null, wiring: null, snapshot: null, flow: {}, pressed: new Set(), running: false, serial: "",
-      hex: null, builtCode: null, build: { status: "idle", diagnostics: [] }, fitTick: get().fitTick + 1,
-      ...(lesson.track === "arduino" ? { dockOpen: true, dockTab: "code" as const } : {}),
-    });
-    saveLessons(get());
+    set({ libraryOpen: false, ...(lesson.track === "arduino" ? { dockOpen: true, dockTab: "code" as const } : {}) });
     get().evaluateLesson();
   },
 
   exitLesson: () => {
-    set({ lesson: null, stepResult: null, stepComplete: false, trace: [] });
-    saveLessons(get());
+    set({ stepResult: null, stepComplete: false, trace: [] });
+    setLesson(null);
   },
 
   lessonGo: (step) => {
     const cur = get().lesson;
     const lesson = cur && lessonById(cur.id);
     if (!cur || !lesson) return;
-    const target = Math.max(0, Math.min(lesson.steps.length, step));
-    set({ lesson: { id: cur.id, step: target }, stepResult: null, stepComplete: false, hintOpen: false, trace: [] });
-    saveLessons(get());
+    setLesson({ id: cur.id, step: Math.max(0, Math.min(lesson.steps.length, step)) });
+    set({ stepResult: null, stepComplete: false, hintOpen: false, trace: [] });
     get().evaluateLesson();
   },
 
@@ -436,23 +566,7 @@ export const useStore = create<State>((set, get) => ({
     const lesson = cur && lessonById(cur.id);
     if (!cur || !lesson || cur.step >= lesson.steps.length) return;
     const state = solutionChain(lesson)[cur.step + 1];
-    sim.send({ t: "run", on: false });
-    sim.reset();
-    get().commit(structuredClone(state.doc));
-    const id = bundledIdFor(state.code);
-    set({
-      code: state.code, exampleId: id, running: false, snapshot: null, flow: {}, serial: "", trace: [], pressed: new Set(),
-      hex: null, builtCode: null, build: { status: "idle", diagnostics: [] }, selection: null, wiring: null,
-    });
-    sim.send({ t: "program", hex: null });
-    if (id) {
-      void bundledHex(id, state.code).then((hex) => {
-        if (!hex || get().exampleId !== id) return;
-        sim.send({ t: "program", hex });
-        set({ hex, builtCode: state.code, build: { status: "ok", diagnostics: [], bundled: true } });
-        get().evaluateLesson();
-      });
-    }
+    get().commit(structuredClone(state.doc), state.code);
     get().evaluateLesson();
   },
 
@@ -480,16 +594,15 @@ export const useStore = create<State>((set, get) => ({
   },
 
   setCode: (code) => {
-    const { exampleId, builtCode, hex, build } = get();
-    void exampleId;
-    const next = { code, exampleId: bundledIdFor(code) };
-    set(next);
-    saveSketch({ ...next, builtCode, hex, build: build.status === "ok" ? build : undefined });
+    set({ code });
+    saveSketch();
+    if (!get().project.touched) saveMeta({ touched: true });
   },
 
   upload: async () => {
-    const { code, exampleId, build } = get();
+    const { code, build } = get();
     if (build.status === "building") return;
+    const tick = benchTick;
     set({ build: { status: "building", diagnostics: [] }, dockOpen: true, dockTab: "code" });
 
     let data: unknown = null;
@@ -508,14 +621,15 @@ export const useStore = create<State>((set, get) => ({
       | { ok: false; diagnostics?: Diagnostic[]; message?: string }
       | null;
 
+    if (tick !== benchTick) return; // another project was opened meanwhile
+
     const finish = (hex: string, build: Build) => {
-      const doc = get().doc;
-      sim.send({ t: "run", on: false });
+      get().setRunning(false);
       sim.reset();
-      sim.send({ t: "doc", doc });
+      sim.send({ t: "doc", doc: get().doc });
       sim.send({ t: "program", hex });
       set({ hex, builtCode: code, serial: "", build, flow: {}, snapshot: null });
-      saveSketch({ code, exampleId, builtCode: code, hex, build });
+      saveSketch(); // with whatever has been typed since, not the code that was sent
       get().setRunning(true);
     };
 
@@ -528,7 +642,8 @@ export const useStore = create<State>((set, get) => ({
       return;
     }
     // No compiler reachable: an unchanged example still runs from its bundled program.
-    const bundled = exampleId ? await bundledHex(exampleId, code) : null;
+    const bundled = await bundledHex(code);
+    if (tick !== benchTick) return;
     if (bundled) {
       finish(bundled, { status: "ok", diagnostics: [], bundled: true });
       return;
@@ -546,7 +661,6 @@ export const useStore = create<State>((set, get) => ({
     const st = get();
     if (st.running) {
       get().setRunning(false);
-      buzz(false);
       return;
     }
     const hasBoard = st.doc.parts.some((p) => p.type === "uno");
@@ -558,58 +672,41 @@ export const useStore = create<State>((set, get) => ({
   },
 
   loadExample: (example) => {
-    const { doc, sketch } = example;
-    if (get().lesson) get().exitLesson();
-    sim.send({ t: "run", on: false });
-    sim.reset();
-    sim.send({ t: "program", hex: null });
-    get().commit(structuredClone(doc));
-    set({
-      selection: null, wiring: null, snapshot: null, flow: {}, pressed: new Set(), running: false, serial: "",
-      fitTick: get().fitTick + 1, hex: null, builtCode: null, build: { status: "idle", diagnostics: [] },
-      ...(sketch ? { code: sketch, exampleId: example.id, dockOpen: true, dockTab: "code" as const } : { exampleId: null }),
-    });
-    if (sketch) {
-      void bundledHex(example.id, sketch).then((hex) => {
-        if (!hex || get().exampleId !== example.id) return;
-        sim.send({ t: "program", hex });
-        const build: Build = { status: "ok", diagnostics: [], bundled: true };
-        set({ hex, builtCode: sketch, build });
-        saveSketch({ code: sketch, exampleId: example.id, builtCode: sketch, hex, build });
-      });
-    } else saveSketch({ code: get().code, exampleId: null, builtCode: null, hex: null });
+    const { doc, sketch, title } = example;
+    const old = layProject(freeName(title, get().project.touched ? undefined : get().project.id), doc, sketch ?? DEFAULT_CODE);
+    if (sketch) set({ dockOpen: true, dockTab: "code" });
+    if (old) get().say(`Opened “${title}”.${keptNote(old)}`);
   },
 
   restore: () => {
-    const saved = loadSaved();
-    if (saved) set((s) => ({ doc: saved, fitTick: s.fitTick + 1 }));
+    let current: { id: string; step: number } | null = null;
     try {
-      const raw = localStorage.getItem(SKETCH_KEY);
-      if (raw) {
-        const k = JSON.parse(raw) as { code?: string; exampleId?: string | null; builtCode?: string | null; hex?: string | null; build?: Build };
-        if (typeof k.code === "string") {
-          set({
-            code: k.code, exampleId: k.exampleId ?? null, builtCode: k.builtCode ?? null, hex: k.hex ?? null,
-            ...(k.hex && k.build?.status === "ok" ? { build: k.build } : {}),
-          });
-          if (k.hex && k.builtCode) sim.send({ t: "program", hex: k.hex });
-        }
-      }
+      const k = JSON.parse(localStorage.getItem(LESSON_KEY) ?? "null") as { done?: Record<string, number[]>; current?: { id: string; step: number } | null } | null;
+      set({ lessonDone: k?.done ?? {} });
+      if (k?.current && lessonById(k.current.id)) current = k.current;
     } catch {
       /* ignore damaged saved data */
     }
-    try {
-      const raw = localStorage.getItem(LESSON_KEY);
-      if (raw) {
-        const k = JSON.parse(raw) as { done?: Record<string, number[]>; current?: { id: string; step: number } | null };
-        const cur = k.current && lessonById(k.current.id) ? k.current : null;
-        set({ lessonDone: k.done ?? {}, lesson: cur });
-        if (cur) setTimeout(() => get().evaluateLesson(), 0);
-      }
-    } catch {
-      /* ignore damaged saved data */
+    const list = shelf.list();
+    const id = [shelf.current, ...list.map((p) => p.id)].find((x) => x && list.some((p) => p.id === x) && shelf.read(x));
+    if (id) {
+      get().openProject(id);
+      return;
     }
-    sim.send({ t: "doc", doc: get().doc });
+    // First visit, or the first since there was only one bench.
+    const old = shelf.old();
+    if (old) {
+      const k = old.sketch;
+      lay(old.doc, k?.code ?? DEFAULT_CODE, k?.hex && k.builtCode !== null ? { hex: k.hex, builtCode: k.builtCode, build: k.build } : null);
+      set({ project: { ...blankMeta("My bench"), touched: true, lesson: current }, lesson: current, fitTick: get().fitTick + 1 });
+    } else {
+      set({ project: blankMeta(get().project.name) });
+      sim.send({ t: "doc", doc: get().doc });
+    }
+    shelf.current = get().project.id;
+    saveDoc(false);
+    saveSketch();
+    get().evaluateLesson();
   },
 
   applyFrame: ({ snapshot, serial, speed }) => {
@@ -638,7 +735,8 @@ export const useStore = create<State>((set, get) => ({
       snapshot, flow, speed, trace,
       ...(serial ? { serial: (st.serial + serial).slice(-SERIAL_LIMIT) } : {}),
     });
-    buzz(st.sound && Object.values(snapshot.parts).some((p) => p.sounding));
+    // A last frame can arrive just after Pause: show it, but do not start the tone again.
+    buzz(st.running && st.sound && Object.values(snapshot.parts).some((p) => p.sounding));
   },
 
   sendSerial: (text) => sim.send({ t: "serialIn", text }),
@@ -646,44 +744,93 @@ export const useStore = create<State>((set, get) => ({
 
   say: (text) => set({ toast: { text, key: Date.now() } }),
 
-  commit: (doc) => {
-    const { doc: prev, past } = get();
-    save(doc);
-    set({ doc, past: [...past.slice(-80), prev], future: [] });
+  commit: (doc, code) => {
+    const { doc: prev, code: prevCode, past } = get();
+    const both = code !== undefined && code !== prevCode;
+    if (code !== undefined) lay(doc, code);
+    set({ doc, past: [...past.slice(-80), both ? { doc: prev, code: prevCode } : { doc: prev }], future: [] });
+    saveDoc();
+    if (code !== undefined) saveSketch();
   },
 
   undo: () => {
-    const { past, future, doc } = get();
-    if (!past.length) return;
-    const prev = past[past.length - 1];
-    save(prev);
-    set({ doc: prev, past: past.slice(0, -1), future: [doc, ...future], selection: null, wiring: null });
+    const { past, future, doc, code } = get();
+    const step = past.at(-1);
+    if (!step) return;
+    if (step.code !== undefined) lay(step.doc, step.code);
+    set({
+      doc: step.doc, past: past.slice(0, -1), future: [step.code !== undefined ? { doc, code } : { doc }, ...future],
+      selection: null, group: [], wiring: null,
+    });
+    saveDoc();
+    if (step.code !== undefined) saveSketch();
   },
 
   redo: () => {
-    const { past, future, doc } = get();
-    if (!future.length) return;
-    save(future[0]);
-    set({ doc: future[0], past: [...past, doc], future: future.slice(1), selection: null, wiring: null });
+    const { past, future, doc, code } = get();
+    const step = future[0];
+    if (!step) return;
+    if (step.code !== undefined) lay(step.doc, step.code);
+    set({
+      doc: step.doc, past: [...past, step.code !== undefined ? { doc, code } : { doc }], future: future.slice(1),
+      selection: null, group: [], wiring: null,
+    });
+    saveDoc();
+    if (step.code !== undefined) saveSketch();
   },
 
-  load: (doc) => {
-    sim.reset();
-    get().commit(structuredClone(doc));
-    set({ selection: null, wiring: null, snapshot: null, flow: {}, pressed: new Set(), fitTick: get().fitTick + 1 });
+  select: (selection) => set({ selection, group: [] }),
+
+  toggleSelected: (id) => {
+    const cur = selectedParts(get());
+    get().selectParts(cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]);
   },
 
-  select: (selection) => set({ selection }),
+  selectParts: (ids) => set({ selection: ids.length ? { kind: "part", id: ids[ids.length - 1] } : null, group: ids.length > 1 ? ids : [], wiring: null }),
+
+  copySelected: () => {
+    const ids = selectedParts(get());
+    if (!ids.length) return false;
+    clipboard = copyParts(get().doc, ids);
+    return true;
+  },
+
+  paste: () => {
+    if (!clipboard) return;
+    const { doc } = get();
+    let clip = clipboard;
+    if (doc.parts.some((p) => p.type === "uno") && clip.parts.some((p) => p.type === "uno")) {
+      const unos = clip.parts.filter((p) => p.type === "uno").map((p) => p.id);
+      clip = removeParts(clip, unos);
+      get().say("A bench has room for one Arduino, so the copy leaves it out.");
+    }
+    if (!clip.parts.length) return;
+    if (doc.parts.length + clip.parts.length > LIMITS.parts || doc.wires.length + clip.wires.length > LIMITS.wires) return get().say("This bench is full.");
+    const next = pasteClip(doc, clip, newId);
+    if (!next) return get().say("There is no free spot for a copy. Make some room first.");
+    get().commit(next.doc);
+    get().selectParts(next.ids);
+  },
+
+  duplicateSelected: () => {
+    const before = clipboard;
+    if (get().copySelected()) get().paste();
+    clipboard = before;
+  },
 
   addPart: (type, x, y) => {
     const { doc } = get();
+    if (type === "uno" && doc.parts.some((p) => p.type === "uno")) {
+      get().say("A bench has room for one Arduino. Start a new project for a second one.");
+      return null;
+    }
     const part: Part = { id: newId("p"), type, x: Math.round(x), y: Math.round(y), rot: 0, props: { ...CATALOG[type].defaults } };
     if (collides(doc, part)) {
       get().say("Those holes are already taken. Try a free spot.");
       return null;
     }
     get().commit({ ...doc, parts: [...doc.parts, part] });
-    set({ selection: { kind: "part", id: part.id } });
+    set({ selection: { kind: "part", id: part.id }, group: [] });
     return part.id;
   },
 
@@ -696,21 +843,25 @@ export const useStore = create<State>((set, get) => ({
       set({ doc: from });
       return true;
     }
-    // A breadboard carries the parts plugged into it.
-    const riders = new Set(part.type === "breadboard" ? partsOnBoard(from, id) : []);
-    riders.add(id);
-    const parts = from.parts.map((p) => (riders.has(p.id) ? { ...p, x: p.x + dx, y: p.y + dy } : p));
-    const next = { ...from, parts };
-    const moved = parts.filter((p) => riders.has(p.id));
-    if (moved.some((p) => collides(next, p))) return false;
+    const next = moveParts(from, get().group.includes(id) ? get().group : [id], dx, dy);
+    if (!next) return false;
     set({ doc: from });
     get().commit(next);
     return true;
   },
 
+  nudge: (dx, dy) => {
+    const ids = selectedParts(get());
+    if (!ids.length) return;
+    const next = moveParts(get().doc, ids, dx, dy);
+    if (next) get().commit(next);
+    else get().say("Those holes are already taken.");
+  },
+
   rotateSelected: () => {
     const { selection, doc } = get();
     if (selection?.kind !== "part") return;
+    if (selectedParts(get()).length > 1) return get().say("Turn parts one at a time.");
     const part = doc.parts.find((p) => p.id === selection.id);
     if (!part || part.type === "breadboard") return;
     const rotated = { ...part, rot: ((part.rot + 1) % 4) as Rot };
@@ -727,13 +878,8 @@ export const useStore = create<State>((set, get) => ({
     if (!selection) return;
     if (selection.kind === "wire") {
       get().commit({ ...doc, wires: doc.wires.filter((w) => w.id !== selection.id) });
-    } else {
-      get().commit({
-        parts: doc.parts.filter((p) => p.id !== selection.id),
-        wires: doc.wires.filter((w) => w.a.part !== selection.id && w.b.part !== selection.id),
-      });
-    }
-    set({ selection: null });
+    } else get().commit(removeParts(doc, selectedParts(get())));
+    set({ selection: null, group: [] });
   },
 
   setProp: (id, key, value, record = true) => {
@@ -741,8 +887,8 @@ export const useStore = create<State>((set, get) => ({
     const next = { ...doc, parts: doc.parts.map((p) => (p.id === id ? { ...p, props: { ...p.props, [key]: value } } : p)) };
     if (record) get().commit(next);
     else {
-      save(next);
       set({ doc: next });
+      saveDoc();
     }
   },
 
@@ -785,16 +931,18 @@ export const useStore = create<State>((set, get) => ({
   setRunning: (running) => {
     sim.send({ t: "run", on: running });
     set({ running });
+    if (!running) buzz(false);
   },
 
   resetSim: () => {
-    sim.send({ t: "run", on: false });
+    get().setRunning(false);
     sim.reset();
-    set({ running: false, snapshot: null, flow: {}, serial: "" });
+    set({ snapshot: null, flow: {}, serial: "" });
   },
 
   replacePart: (id) => sim.send({ t: "replace", id }),
-}));
+  };
+});
 
 /** Red for anything touching +, black for −, otherwise rotate through the rest. */
 function pickColor(doc: Doc, a: PinRef, b: PinRef): string {

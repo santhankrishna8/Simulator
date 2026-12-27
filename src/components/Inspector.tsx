@@ -7,7 +7,7 @@ import { BATTERIES, CATALOG, LED_COLORS, formatSI, parseSI, type PropDef } from 
 import type { Warning } from "@/sim/engine";
 import { EXAMPLES, type Example } from "@/sim/examples";
 import { WIRE_COLORS, ldrOhms, type Part } from "@/sim/model";
-import { useStore } from "@/store";
+import { selectedParts, useStore } from "@/store";
 
 const OHM_CHIPS = [100, 220, 470, 1000, 10000, 100000];
 const FARAD_CHIPS = [1e-6, 1e-5, 1e-4, 1e-3];
@@ -191,6 +191,7 @@ function PartPanel({ part }: { part: Part }) {
   const def = CATALOG[part.type];
   const rotate = useStore((s) => s.rotateSelected);
   const del = useStore((s) => s.deleteSelected);
+  const duplicate = useStore((s) => s.duplicateSelected);
   const replace = useStore((s) => s.replacePart);
   const burned = useStore((s) => s.snapshot?.parts[part.id]?.burned);
   const warnings = useStore((s) => s.snapshot?.warnings) ?? [];
@@ -205,6 +206,7 @@ function PartPanel({ part }: { part: Part }) {
               Rotate <kbd>R</kbd>
             </button>
           )}
+          <button type="button" className="btn" onClick={duplicate}>Duplicate</button>
           <button type="button" className="btn" onClick={del}>
             Delete <kbd>Del</kbd>
           </button>
@@ -239,6 +241,28 @@ function PartPanel({ part }: { part: Part }) {
           <p>{def.learn.wiring}</p>
           <h3>Limits</h3>
           <p>{def.learn.limits}</p>
+        </section>
+      </div>
+    </>
+  );
+}
+
+function GroupPanel({ count }: { count: number }) {
+  const { deleteSelected, duplicateSelected } = useStore.getState();
+  return (
+    <>
+      <div className="panel-head">
+        <h2>{count} parts selected</h2>
+        <div className="row">
+          <button type="button" className="btn" onClick={duplicateSelected}>Duplicate</button>
+          <button type="button" className="btn" onClick={deleteSelected}>Delete <kbd>Del</kbd></button>
+        </div>
+      </div>
+      <div className="panel-body">
+        <section className="learn">
+          <h3>Working with a group</h3>
+          <p>Drag any of them, or use the arrow keys, to move them together. Shift-click a part to add it or take it out.</p>
+          <p>Copying keeps the wires between the copied parts. Wires to a breadboard come along only if the breadboard is copied too.</p>
         </section>
       </div>
     </>
@@ -360,6 +384,8 @@ function Overview() {
         <section className="learn">
           <h3>Using the bench</h3>
           <p>Click a pin or hole, then another, to run a wire. Hover any hole to see which holes it is joined to, and its voltage while running.</p>
+          <p>Shift-drag to select several parts. Copy, paste and duplicate with <kbd>Ctrl</kbd> <kbd>C</kbd>, <kbd>V</kbd> and <kbd>D</kbd>.</p>
+          <p>By keyboard: focus the bench, move with the arrow keys, jump between pins with <kbd>N</kbd> and <kbd>P</kbd>, and press <kbd>Enter</kbd> to start or finish a wire.</p>
         </section>
       </div>
     </>
@@ -369,12 +395,13 @@ function Overview() {
 export default function Inspector() {
   const selection = useStore((s) => s.selection);
   const part = useStore((s) => (selection?.kind === "part" ? s.doc.parts.find((p) => p.id === selection.id) : undefined));
+  const count = useStore((s) => selectedParts(s).length);
   const lessonOn = useStore((s) => !!s.lesson && !!lessonById(s.lesson.id));
   return (
     <aside className={`inspector${lessonOn ? " has-lesson" : ""}`} aria-label="Inspector">
       {lessonOn && <LessonCard />}
       <div className="inspector-main">
-        {part ? <PartPanel key={part.id} part={part} /> : selection?.kind === "wire" ? <WirePanel id={selection.id} /> : <Overview />}
+        {count > 1 ? <GroupPanel count={count} /> : part ? <PartPanel key={part.id} part={part} /> : selection?.kind === "wire" ? <WirePanel id={selection.id} /> : <Overview />}
       </div>
     </aside>
   );

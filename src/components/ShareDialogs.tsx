@@ -120,7 +120,7 @@ function IncomingDialog() {
         <header>
           <div>
             <h2 id="incoming-title">Open {source === "link" ? "a shared circuit" : "this file"}?</h2>
-            <p>It will replace what is on your bench now. Undo brings your bench back; your current sketch is not kept, so copy it first if you want it.</p>
+            <p>It opens as a new project. What is on your bench now stays saved in Projects.</p>
           </div>
         </header>
         <div className="modal-body share-body">

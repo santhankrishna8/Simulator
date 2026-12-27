@@ -1,10 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CATALOG, HOLES, formatSI, type PartType } from "@/sim/catalog";
-import { collides, findPin, partsOnBoard, pinPos, refPos, type Doc, type Part, type PinRef } from "@/sim/model";
+import { collides, findPin, holeMap, pinPos, refPos, type Doc, type Part, type PinRef } from "@/sim/model";
 import { voltageAt } from "@/sim/engine";
-import { useStore } from "@/store";
+import { partBox, withRiders } from "@/edit";
+import { selectedParts, useStore } from "@/store";
 import { bounds, wirePath } from "./geometry";
 import { PartGraphic, U } from "./PartGraphics";
 
@@ -16,10 +17,31 @@ interface View {
 
 const MIN_K = 0.35;
 const MAX_K = 6;
+const KEYPAD_KEYS = /^[0-9a-d*#]$/i;
+
+/** What is at a grid point: a breadboard hole, or a part's own pin. */
+function pinAtGrid(doc: Doc, x: number, y: number): PinRef | null {
+  for (const p of doc.parts) {
+    if (p.type === "breadboard") continue;
+    const pin = CATALOG[p.type].pins.find((q) => pinPos(p, q).join() === `${x},${y}`);
+    if (pin) return { part: p.id, pin: pin.id };
+  }
+  const hole = holeMap(doc).get(`${x},${y}`);
+  return hole ? { part: hole.board.id, pin: hole.holeId } : null;
+}
+
+const partAtGrid = (doc: Doc, x: number, y: number): Part | undefined => {
+  const at = (p: Part) => {
+    const b = partBox(p);
+    return x >= b.x0 && x <= b.x1 && y >= b.y0 && y <= b.y1;
+  };
+  return doc.parts.find((p) => p.type !== "breadboard" && at(p)) ?? doc.parts.find(at);
+};
 
 export default function Canvas() {
   const doc = useStore((s) => s.doc);
   const selection = useStore((s) => s.selection);
+  const group = useStore((s) => s.group);
   const snapshot = useStore((s) => s.snapshot);
   const flow = useStore((s) => s.flow);
   const showFlow = useStore((s) => s.showFlow);
@@ -36,6 +58,11 @@ export default function Canvas() {
   }, [view]);
   const [cursor, setCursor] = useState<[number, number] | null>(null);
   const [hover, setHover] = useState<{ ref: PinRef; cx: number; cy: number } | null>(null);
+  /** Corners of the box being dragged to select parts, in grid units. */
+  const [box, setBox] = useState<[number, number, number, number] | null>(null);
+  /** Where the keyboard is on the bench, once it has been used. */
+  const [spot, setSpot] = useState<[number, number] | null>(null);
+  const [spoken, setSpoken] = useState("");
   const [ghost, setGhost] = useState<{ x: number; y: number } | null>(null);
 
   const toGrid = useCallback((clientX: number, clientY: number): [number, number] => {
@@ -96,7 +123,8 @@ export default function Canvas() {
   const gesture = useRef<
     | { kind: "pan"; moved: boolean; lastX: number; lastY: number }
     | { kind: "pinch"; dist: number }
-    | { kind: "part"; id: string; from: Doc; riders: Set<string>; gx: number; gy: number; px: number; py: number; moved: boolean }
+    | { kind: "box"; gx: number; gy: number; had: string[] }
+    | { kind: "part"; id: string; from: Doc; riders: Set<string>; gx: number; gy: number; moved: boolean }
     | null
   >(null);
   const wireDown = useRef<{ x: number; y: number } | null>(null);
@@ -112,7 +140,11 @@ export default function Canvas() {
     if (e.button !== 0 && e.pointerType === "mouse") return;
     const st = useStore.getState();
     pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    setSpot(null);
     if (pointers.current.size === 2) {
+      // A second finger turns a part drag into a zoom: put the part back where it was.
+      if (gesture.current?.kind === "part") st.set({ doc: gesture.current.from });
+      setBox(null);
       const [a, b] = Array.from(pointers.current.values());
       gesture.current = { kind: "pinch", dist: Math.hypot(a.x - b.x, a.y - b.y) };
       return;
@@ -125,18 +157,28 @@ export default function Canvas() {
     }
     const wireId = (e.target as HTMLElement).dataset?.wire;
     if (wireId) {
-      st.set({ selection: { kind: "wire", id: wireId }, wiring: null });
+      st.set({ selection: { kind: "wire", id: wireId }, group: [], wiring: null });
       return;
     }
     const partEl = (e.target as Element).closest?.("[data-body]") as HTMLElement | null;
     if (partEl) {
       const id = partEl.dataset.body!;
-      const part = st.doc.parts.find((p) => p.id === id)!;
+      if (e.shiftKey) {
+        st.toggleSelected(id);
+        return;
+      }
       const [gx, gy] = toGrid(e.clientX, e.clientY);
-      const riders = new Set(part.type === "breadboard" ? partsOnBoard(st.doc, id) : []);
-      riders.add(id);
-      gesture.current = { kind: "part", id, from: st.doc, riders, gx, gy, px: part.x, py: part.y, moved: false };
-      st.set({ selection: { kind: "part", id }, wiring: null });
+      // Dragging one of several selected parts takes the others along.
+      const chosen = selectedParts(st);
+      const together = chosen.includes(id) ? chosen : [id];
+      gesture.current = { kind: "part", id, from: st.doc, riders: withRiders(st.doc, together), gx, gy, moved: false };
+      st.set({ selection: { kind: "part", id }, group: together.length > 1 ? together : [], wiring: null });
+      wrap.current!.setPointerCapture(e.pointerId);
+      return;
+    }
+    if (e.shiftKey) {
+      const [gx, gy] = toGrid(e.clientX, e.clientY);
+      gesture.current = { kind: "box", gx, gy, had: selectedParts(st) };
       wrap.current!.setPointerCapture(e.pointerId);
       return;
     }
@@ -163,6 +205,20 @@ export default function Canvas() {
       g.lastX = e.clientX;
       g.lastY = e.clientY;
       setView((v) => ({ ...v, x: v.x + dx, y: v.y + dy }));
+      return;
+    }
+    if (g?.kind === "box") {
+      const [x, y] = toGrid(e.clientX, e.clientY);
+      const b = { x0: Math.min(x, g.gx), y0: Math.min(y, g.gy), x1: Math.max(x, g.gx), y1: Math.max(y, g.gy) };
+      setBox([b.x0, b.y0, b.x1, b.y1]);
+      const st = useStore.getState();
+      // Small parts need only be touched. A breadboard must be enclosed, or it would always join in.
+      const inside = st.doc.parts.filter((p) => {
+        const q = partBox(p);
+        if (p.type === "breadboard") return q.x0 >= b.x0 && q.x1 <= b.x1 && q.y0 >= b.y0 && q.y1 <= b.y1;
+        return q.x0 < b.x1 && q.x1 > b.x0 && q.y0 < b.y1 && q.y1 > b.y0;
+      }).map((p) => p.id);
+      st.selectParts([...new Set([...g.had, ...inside])]);
       return;
     }
     if (g?.kind === "part") {
@@ -193,13 +249,18 @@ export default function Canvas() {
     }
     gesture.current = null;
     if (g?.kind === "pan") {
-      if (!g.moved) st.set({ selection: null, wiring: null });
+      if (!g.moved) st.set({ selection: null, group: [], wiring: null });
+      return;
+    }
+    if (g?.kind === "box") {
+      setBox(null);
       return;
     }
     if (g?.kind === "part") {
       const cur = st.doc.parts.find((p) => p.id === g.id);
       if (!cur || !g.moved) {
-        st.set({ doc: g.from });
+        // A plain click on one of a group picks out just that one.
+        st.set({ doc: g.from, group: [] });
         return;
       }
       if (!st.movePart(g.id, cur.x, cur.y, g.from)) {
@@ -215,6 +276,105 @@ export default function Canvas() {
       const pin = pinAt(document.elementFromPoint(e.clientX, e.clientY));
       if (pin) st.pinClicked(pin);
     }
+  };
+
+  /** Everything but the breadboards, back to front. */
+  const others = useMemo(
+    () => doc.parts.filter((p) => p.type !== "breadboard").sort((a, b) => a.y - b.y || a.x - b.x),
+    [doc.parts],
+  );
+
+  /* ----- keyboard: a cursor that moves from hole to hole ----- */
+  const describe = (x: number, y: number): string => {
+    const { doc: d, snapshot: snap } = useStore.getState();
+    const ref = pinAtGrid(d, x, y);
+    if (ref) {
+      const part = d.parts.find((p) => p.id === ref.part)!;
+      const pin = findPin(part, ref.pin)!;
+      const volts = snap ? voltageAt(snap, d, ref) : undefined;
+      return `${part.type === "breadboard" ? `Hole ${pin.label}` : `${CATALOG[part.type].name}, ${pin.label}`}${volts === undefined ? "" : `, ${formatSI(volts, "V")}`}`;
+    }
+    const part = partAtGrid(d, x, y);
+    return part ? CATALOG[part.type].name : "Empty bench";
+  };
+  const goTo = (x: number, y: number) => {
+    setSpot([x, y]);
+    setCursor([x, y]);
+    setSpoken(describe(x, y));
+    // Follow the cursor when it leaves the view.
+    const r = wrap.current!.getBoundingClientRect();
+    const v = viewRef.current;
+    const px = x * U * v.k + v.x, py = y * U * v.k + v.y;
+    const dx = px < 30 ? 30 - px : px > r.width - 30 ? r.width - 30 - px : 0;
+    const dy = py < 30 ? 30 - py : py > r.height - 30 ? r.height - 30 - py : 0;
+    if (dx || dy) {
+      autoFit.current = false;
+      setView((w) => ({ ...w, x: w.x + dx, y: w.y + dy }));
+    }
+  };
+  const startSpot = (): [number, number] => {
+    const r = wrap.current!.getBoundingClientRect();
+    const v = viewRef.current;
+    return [Math.round((r.width / 2 - v.x) / v.k / U), Math.round((r.height / 2 - v.y) / v.k / U)];
+  };
+  /** A selected button or keypad key can be held down from the keyboard. */
+  const pressKey = (e: React.KeyboardEvent, down: boolean): boolean => {
+    const st = useStore.getState();
+    const [id, more] = selectedParts(st);
+    const part = more ? undefined : st.doc.parts.find((p) => p.id === id);
+    if (!part || e.ctrlKey || e.metaKey) return false;
+    if (e.key === " " && part.type === "button") st.setPressed(part.id, down);
+    else if (e.key === " " && part.type === "switch") {
+      if (down && !e.repeat) st.setProp(part.id, "pos", Number(part.props.pos) === 1 ? 0 : 1);
+    } else if (part.type === "keypad" && KEYPAD_KEYS.test(e.key)) st.setPressed(`${part.id}:${e.key.toUpperCase()}`, down);
+    else return false;
+    return true;
+  };
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    if (e.target !== wrap.current) return;
+    if (pressKey(e, true)) {
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const st = useStore.getState();
+    const by = e.shiftKey ? 5 : 1;
+    const step = ({ ArrowLeft: [-by, 0], ArrowRight: [by, 0], ArrowUp: [0, -by], ArrowDown: [0, by] } as Record<string, [number, number]>)[e.key];
+    const [x, y] = spot ?? startSpot();
+    if (step) {
+      if (st.selection?.kind === "part" && !st.wiring) st.nudge(step[0], step[1]);
+      else goTo(spot ? x + step[0] : x, spot ? y + step[1] : y);
+    } else if (e.key === "n" || e.key === "p") {
+      // Every pin that is not a breadboard hole, in reading order of the parts.
+      const pins = others.flatMap((p) => CATALOG[p.type].pins.map((q) => pinPos(p, q)));
+      if (!pins.length) return;
+      const at = pins.findIndex(([a, b]) => a === x && b === y);
+      const next = pins[(at < 0 ? (e.key === "n" ? 0 : pins.length - 1) : at + (e.key === "n" ? 1 : pins.length - 1)) % pins.length];
+      st.set({ selection: null, group: [] });
+      goTo(next[0], next[1]);
+    } else if (e.key === "Enter") {
+      if (!spot) return goTo(x, y);
+      const pin = pinAtGrid(st.doc, x, y);
+      if (pin) {
+        const before = st.doc.wires.length;
+        st.pinClicked(pin);
+        const now = useStore.getState();
+        setSpoken(now.doc.wires.length > before ? `Wire joined to ${describe(x, y)}` : now.wiring ? `Wire started at ${describe(x, y)}` : describe(x, y));
+        // Stay with the cursor, so the next arrow key moves it and not the new wire's selection.
+        if (now.doc.wires.length > before) now.set({ selection: null });
+      } else {
+        const part = partAtGrid(st.doc, x, y);
+        if (part && !st.wiring) {
+          st.select({ kind: "part", id: part.id });
+          setSpoken(`${CATALOG[part.type].name} selected. Arrow keys move it.`);
+        }
+      }
+    } else if (e.key === "Escape") {
+      if (!st.wiring && !st.selection) setSpot(null);
+      return; // the page's own Escape clears the wire and the selection
+    } else return;
+    e.preventDefault();
   };
 
   /* ----- placing a part dragged from the drawer ----- */
@@ -263,10 +423,6 @@ export default function Canvas() {
 
   /* ----- derived drawing data ----- */
   const boards = doc.parts.filter((p) => p.type === "breadboard");
-  const others = useMemo(
-    () => doc.parts.filter((p) => p.type !== "breadboard").sort((a, b) => a.y - b.y || a.x - b.x),
-    [doc.parts],
-  );
   const hoverInfo = useMemo(() => {
     if (!hover) return null;
     const part = doc.parts.find((p) => p.id === hover.ref.part);
@@ -277,6 +433,7 @@ export default function Canvas() {
     return { part, pin, volts, strip };
   }, [hover, doc, snapshot, running]);
 
+  const isSelected = (id: string) => selection?.kind === "part" && (selection.id === id || (group.includes(selection.id) && group.includes(id)));
   const wiringPos = wiring ? refPos(doc, wiring) : null;
   const transform = `translate(${view.x} ${view.y}) scale(${view.k})`;
   const dot = 10 * view.k;
@@ -285,6 +442,13 @@ export default function Canvas() {
     <div
       ref={wrap}
       className={`canvas${wiring ? " is-wiring" : ""}`}
+      tabIndex={0}
+      role="application"
+      aria-label="Circuit workbench"
+      aria-describedby="bench-keys"
+      onKeyDown={onKeyDown}
+      onKeyUp={(e) => pressKey(e, false)}
+      onBlur={() => useStore.getState().pressed.size && useStore.getState().set({ pressed: new Set() })}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
@@ -295,7 +459,9 @@ export default function Canvas() {
         backgroundPosition: `${view.x}px ${view.y}px`,
       }}
     >
-      <svg width="100%" height="100%" role="application" aria-label="Circuit workbench">
+      <p id="bench-keys" className="sr-only">Arrow keys move the cursor, or the selected part. N and P jump between pins. Enter starts or finishes a wire, or selects the part under the cursor.</p>
+      <p className="sr-only" role="status">{spoken}</p>
+      <svg width="100%" height="100%">
         <g transform={transform}>
           {boards.map((b) => (
             <g key={b.id} transform={`translate(${b.x * U} ${b.y * U})`} className="part">
@@ -303,10 +469,8 @@ export default function Canvas() {
                 <PartGraphic part={b} />
               </g>
               {hoverInfo?.strip && hoverInfo.part.id === b.id && <StripHighlight strip={hoverInfo.strip} />}
-              {HOLES.map((h) => (
-                <circle key={h.id} cx={h.x * U} cy={h.y * U} r={4.4} className="pin-hit" data-part={b.id} data-pin={h.id} />
-              ))}
-              {selection?.kind === "part" && selection.id === b.id && <SelectionBox type="breadboard" />}
+              <HoleTargets board={b.id} />
+              {isSelected(b.id) && <SelectionBox type="breadboard" />}
             </g>
           ))}
 
@@ -315,7 +479,7 @@ export default function Canvas() {
               <g data-body={p.id} className="part-body">
                 <PartGraphic part={p} live={snapshot?.parts[p.id]} />
               </g>
-              {selection?.kind === "part" && selection.id === p.id && <SelectionBox type={p.type} />}
+              {isSelected(p.id) && <SelectionBox type={p.type} />}
             </g>
           ))}
 
@@ -360,6 +524,14 @@ export default function Canvas() {
             </>
           )}
 
+          {spot && (
+            <g pointerEvents="none" transform={`translate(${spot[0] * U} ${spot[1] * U})`}>
+              <circle r={6.5} className="key-spot" />
+              <path d="M-9 0H-5M5 0H9M0 -9V-5M0 5V9" className="key-spot" />
+            </g>
+          )}
+          {box && <rect x={box[0] * U} y={box[1] * U} width={(box[2] - box[0]) * U} height={(box[3] - box[1]) * U} className="select-box" />}
+
           {ghost && placing && (
             <g transform={`translate(${ghost.x * U} ${ghost.y * U})`} opacity={0.6} pointerEvents="none">
               <PartGraphic part={{ id: "__ghost", type: placing, x: 0, y: 0, rot: 0, props: { ...CATALOG[placing].defaults } }} />
@@ -385,6 +557,17 @@ export default function Canvas() {
     </div>
   );
 }
+
+/** The 400 clickable holes never change, so they are drawn once rather than on every frame. */
+const HoleTargets = memo(function HoleTargets({ board }: { board: string }) {
+  return (
+    <>
+      {HOLES.map((h) => (
+        <circle key={h.id} cx={h.x * U} cy={h.y * U} r={4.4} className="pin-hit" data-part={board} data-pin={h.id} />
+      ))}
+    </>
+  );
+});
 
 function SelectionBox({ type }: { type: PartType }) {
   const b = CATALOG[type].box;

@@ -5,11 +5,12 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { buzz } from "@/audio";
 import { sim } from "@/sim/client";
-import { useStore } from "@/store";
+import { selectedParts, useStore } from "@/store";
 import Canvas from "./Canvas";
 import Drawer from "./Drawer";
 import Inspector from "./Inspector";
 import BuildGuide from "./BuildGuide";
+import Projects from "./Projects";
 import LessonLibrary from "./LessonLibrary";
 import ShareDialogs, { useShareLinks } from "./ShareDialogs";
 import Tutor from "./Tutor";
@@ -26,7 +27,6 @@ function useSimLink() {
     sim.onError = (message) => {
       const s = useStore.getState();
       s.setRunning(false);
-      buzz(false);
       s.say(`Simulation stopped: ${message}`);
     };
     st.restore();
@@ -60,9 +60,25 @@ function useShortcuts() {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement;
       if (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.isContentEditable || el.closest(".cm-editor")) return;
+      // A dialog is in front: the bench behind it must not react.
+      if (document.querySelector('[aria-modal="true"]')) return;
       const st = useStore.getState();
       const mod = e.metaKey || e.ctrlKey;
-      if (e.key === "Escape") st.set({ wiring: null, selection: null, placing: null });
+      const key = e.key.toLowerCase();
+      if (mod && !e.shiftKey && !e.altKey && ["a", "c", "x", "v", "d"].includes(key)) {
+        // Leave copying of ordinary text (a reading, the serial monitor) to the browser.
+        if ((key === "c" || key === "x") && !window.getSelection()?.isCollapsed) return;
+        if (key === "a" && el.closest(".serial-log, .tutor, .inspector")) return;
+        if (key === "a") st.selectParts(st.doc.parts.map((p) => p.id));
+        else if (key === "v") st.paste();
+        else if (!selectedParts(st).length) return;
+        else if (key === "d") st.duplicateSelected();
+        else {
+          st.copySelected();
+          if (key === "x") st.deleteSelected();
+        }
+        e.preventDefault();
+      } else if (e.key === "Escape") st.set({ wiring: null, selection: null, group: [], placing: null });
       else if (e.key === "Delete" || e.key === "Backspace") st.deleteSelected();
       else if (!mod && e.key.toLowerCase() === "r") st.rotateSelected();
       else if (mod && e.key.toLowerCase() === "z") {
@@ -124,7 +140,8 @@ export default function Workbench() {
   const danger = useStore((s) => s.snapshot?.warnings.filter((w) => w.level !== "info").length ?? 0);
   const lessonActive = useStore((s) => !!s.lesson);
   const tutorOpen = useStore((s) => s.tutorOpen);
-  const { set, undo, redo, toggleRun, resetSim, openLibrary, openTutor, openShare } = useStore.getState();
+  const projectName = useStore((s) => s.project.name);
+  const { set, undo, redo, toggleRun, resetSim, openLibrary, openTutor, openShare, openProjects } = useStore.getState();
   const [sheet, setSheet] = useState<"parts" | "inspect" | "code" | null>(null);
 
   // On small screens, open the inspector when something gets selected, and
@@ -163,6 +180,12 @@ export default function Workbench() {
           <Link href="/start" className="brand-link" title="About the simulator">
             <span>Simulator</span>
           </Link>
+          <button type="button" className="project-btn" onClick={() => openProjects(true)} title={`Projects: ${projectName}`} aria-label={`Projects. Open now: ${projectName}`}>
+            <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden>
+              <path d="M1.5 4A1.5 1.5 0 0 1 3 2.5h3l1.5 1.8H13a1.5 1.5 0 0 1 1.5 1.5V12a1.5 1.5 0 0 1-1.5 1.5H3A1.5 1.5 0 0 1 1.5 12z" fill="currentColor" />
+            </svg>
+            <span>{projectName}</span>
+          </button>
         </div>
 
         <div className="tools">
@@ -206,7 +229,7 @@ export default function Workbench() {
         <div className="run">
           <Clock />
           {hasSnapshot && (
-            <button type="button" className="btn" onClick={() => { resetSim(); buzz(false); }}>
+            <button type="button" className="btn" onClick={() => { resetSim(); }}>
               Reset
             </button>
           )}
@@ -230,6 +253,7 @@ export default function Workbench() {
       </main>
       <Inspector />
       <LessonLibrary />
+      <Projects />
       <ShareDialogs />
       <BuildGuide />
       <Welcome />
