@@ -62,6 +62,12 @@ const REAL: Partial<Record<PartType, (p: Part) => { name: string; note?: string 
   servo: () => ({ name: "SG90 micro servo", note: "brown = GND, red = 5 V, orange = signal" }),
   hcsr04: () => ({ name: "HC-SR04 ultrasonic distance module", note: "4 pins: VCC, TRIG, ECHO, GND" }),
   lcd1602: () => ({ name: "16×2 character LCD (HD44780 type)", note: "16-pin header; solder header pins if it comes without" }),
+  oled: () => ({ name: '0.96" OLED display module, 128×64, I²C (SSD1306)', note: "4 pins; check their order on yours, as some have VCC first" }),
+  dht11: () => ({ name: "DHT11 temperature and humidity module", note: "3-pin version with its resistor fitted; check the pin order printed on yours" }),
+  keypad: () => ({ name: "4×4 matrix membrane keypad", note: "8-pin ribbon; the rows are normally the four pins on the left" }),
+  neopixel: () => ({ name: "NeoPixel stick, 8 × WS2812 RGB LED", note: "solder wires or pins to the DIN end" }),
+  shiftreg: () => ({ name: "74HC595 shift register", note: "16-pin DIP; the notch marks the end with pins 1 and 16" }),
+  rtc: () => ({ name: "DS3231 real-time clock module", note: "with a CR2032 cell (see the check below if yours has a charging circuit)" }),
   scope: () => ({ name: "Oscilloscope", note: "a bench instrument for checking signals, not a part of the circuit" }),
 };
 
@@ -129,6 +135,9 @@ export function buildGuide(doc: Doc): Guide {
   if (has("relay")) checks.push("A relay can switch mains voltage, but do not. Keep this project to low voltage unless you are properly trained.");
   if (has("servo") || has("motor")) checks.push("Motors and servos draw far more current than a pin can supply. Power them from 5 V or a battery, and join their ground to the Arduino's ground.");
   if (has("lcd1602")) checks.push("If the LCD shows nothing, turn its contrast potentiometer, and check the backlight resistor (A pin to 5 V through 220 Ω).");
+  if (has("neopixel")) checks.push("Put a 330 Ω resistor in the light strip's data wire and a 1000 µF capacitor across its 5 V and GND. At full white it needs its own 5 V supply: join that supply's ground to the Arduino's ground.");
+  if (has("shiftreg")) checks.push("Place a 100 nF capacitor between the shift register's VCC and GND pins, close to the chip.");
+  if (has("rtc")) checks.push("Many clock modules (marked ZS-042) try to charge their coin cell, which is unsafe with an ordinary CR2032. Use a rechargeable LIR2032, or remove the module's charging diode or resistor.");
   if (parts.some((p) => p.type in BATTERIES)) checks.push("Connect the battery last, after you have checked everything else. Never join the two battery leads directly: that is a short circuit and the battery will get hot.");
   if (onBoard && doc.wires.some((w) => onBoard(w.a) && onBoard(w.b))) checks.push("Press each wire and part firmly into its hole. A loose lead is the most common reason a circuit does not work.");
   checks.push("Before you power it on, compare every wire with this list, one at a time, and tick it off.");

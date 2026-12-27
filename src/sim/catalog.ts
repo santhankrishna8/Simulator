@@ -16,6 +16,11 @@ export type PartType =
   | "lcd1602"
   | "scope"
   | "oled"
+  | "keypad"
+  | "dht11"
+  | "neopixel"
+  | "shiftreg"
+  | "rtc"
   | "battery9v"
   | "batteryAA2"
   | "batteryAA4"
@@ -440,6 +445,117 @@ const defs: PartDef[] = [
       what: "A small screen of 128 by 64 pixels that makes its own light, so it has no backlight and is very easy to read. The SSD1306 chip behind it keeps a picture in memory and lights the pixels that are set.",
       wiring: "Four wires: GND to GND, VCC to 5V, SCL to A5 and SDA to A4. Those two pins are the Uno's I²C bus. In a sketch, use the Adafruit_SSD1306 and Adafruit_GFX libraries: display.begin(SSD1306_SWITCHCAPVCC, 0x3C), draw, then display.display().",
       limits: "It only talks I²C at its address (0x3C, or 0x3D with the solder jumper moved). If a sketch says \"OLED not found\", check SDA and SCL and the power. The library must use SWITCHCAPVCC on a typical module, or the screen stays dark.",
+    },
+  },
+  {
+    type: "dht11",
+    name: "Humidity sensor",
+    category: "Input",
+    blurb: "DHT11, temperature and humidity",
+    pins: [
+      { id: "vcc", x: 0, y: 0, label: "+ (3 to 5.5 V)" },
+      { id: "data", x: 1, y: 0, label: "DATA" },
+      { id: "gnd", x: 2, y: 0, label: "− (GND)" },
+    ],
+    box: { x: -2, y: -9.6, w: 6, h: 10.2 },
+    defaults: { celsius: 22, humidity: 45 },
+    props: [
+      { key: "celsius", label: "Temperature", kind: "range", min: 0, max: 50, step: 1, unit: "°C", live: true, lowLabel: "0 °C", highLabel: "50 °C" },
+      { key: "humidity", label: "Humidity", kind: "range", min: 20, max: 90, step: 1, unit: "%", live: true, lowLabel: "20 %", highLabel: "90 %" },
+    ],
+    learn: {
+      what: "It measures air temperature and humidity, and sends both as a message of 40 bits over a single wire. A short pulse means 0 and a longer one means 1. The last 8 bits are a checksum, so the sketch can tell if the message was damaged.",
+      wiring: "+ to 5V, − to GND and DATA to a digital pin such as 2. In a sketch, #include <DHT.h>, make a DHT dht(2, DHT11), call dht.begin(), then read dht.readTemperature() and dht.readHumidity().",
+      limits: "Measures 0 to 50 °C to within 2 °C, and 20 to 90 % humidity to within 5 %. Read it at most once a second. If the sketch prints nan, no answer came: check DATA and the power.",
+    },
+  },
+  {
+    type: "keypad",
+    name: "4×4 keypad",
+    category: "Input",
+    blurb: "16 keys on 8 wires",
+    pins: [1, 2, 3, 4].map((n) => ({ id: `r${n}`, x: n - 1, y: 0, label: `Row ${n}` }))
+      .concat([1, 2, 3, 4].map((n) => ({ id: `c${n}`, x: n + 3, y: 0, label: `Column ${n}` }))),
+    box: { x: -5, y: -24, w: 17, h: 24.6 },
+    defaults: {},
+    props: [],
+    learn: {
+      what: "Sixteen push buttons arranged in a grid. Each key joins one row wire to one column wire, so 16 keys need only 8 pins. The sketch tests one column at a time, many times a second, to find which key is down.",
+      wiring: "The eight pins go to eight digital pins, rows first. In a sketch, #include <Keypad.h>, list the keys and the pins, then call keypad.getKey(). No resistors are needed: the library uses the Uno's own pull-ups.",
+      limits: "Two keys at once can be told apart. With three held at the corners of a rectangle, the fourth looks pressed as well, because current finds a way round through the others.",
+    },
+  },
+  {
+    type: "neopixel",
+    name: "Light strip",
+    category: "Output",
+    blurb: "8 addressable RGB lights (WS2812)",
+    pins: [
+      { id: "vcc", x: 0, y: 0, label: "5V" },
+      { id: "din", x: 0, y: 1, label: "DIN (data in)" },
+      { id: "gnd", x: 0, y: 2, label: "GND" },
+    ],
+    box: { x: -0.6, y: -1.4, w: 22.6, h: 4.8 },
+    defaults: {},
+    props: [],
+    learn: {
+      what: "Eight RGB lights, each with a small chip inside, often sold as NeoPixels. The sketch sends 24 bits for each light down one wire. The first light keeps the first 24 bits and passes the rest along, so one pin can set hundreds of lights to different colours.",
+      wiring: "5V to 5V, GND to GND and DIN to a digital pin such as 6. In a sketch, #include <Adafruit_NeoPixel.h>, call strip.begin(), set colours with strip.setPixelColor(n, strip.Color(r, g, b)), then strip.show() to send them.",
+      limits: "Full white takes about 60 mA per light, so 8 lights can draw close to 500 mA: all that a USB port gives. Use strip.setBrightness() to stay well under. For real wiring, add a 330 Ω resistor in the data wire.",
+    },
+  },
+  {
+    type: "shiftreg",
+    name: "Shift register",
+    category: "Output",
+    blurb: "74HC595, 8 outputs from 3 pins",
+    pins: [
+      { id: "qb", x: 0, y: 0, label: "QB (output 1)" },
+      { id: "qc", x: 1, y: 0, label: "QC (output 2)" },
+      { id: "qd", x: 2, y: 0, label: "QD (output 3)" },
+      { id: "qe", x: 3, y: 0, label: "QE (output 4)" },
+      { id: "qf", x: 4, y: 0, label: "QF (output 5)" },
+      { id: "qg", x: 5, y: 0, label: "QG (output 6)" },
+      { id: "qh", x: 6, y: 0, label: "QH (output 7)" },
+      { id: "gnd", x: 7, y: 0, label: "GND" },
+      { id: "vcc", x: 0, y: -3, label: "VCC (2 to 6 V)" },
+      { id: "qa", x: 1, y: -3, label: "QA (output 0)" },
+      { id: "ser", x: 2, y: -3, label: "SER (data)" },
+      { id: "oe", x: 3, y: -3, label: "OE (outputs on when low)" },
+      { id: "rclk", x: 4, y: -3, label: "RCLK (latch)" },
+      { id: "srclk", x: 5, y: -3, label: "SRCLK (clock)" },
+      { id: "srclr", x: 6, y: -3, label: "SRCLR (clears when low)" },
+      { id: "qhs", x: 7, y: -3, label: "QH' (to the next chip)" },
+    ],
+    box: { x: -0.7, y: -3.5, w: 8.4, h: 4 },
+    defaults: {},
+    props: [],
+    learn: {
+      what: "A chip that takes 8 bits one at a time on one wire, then shows all 8 at once on its outputs. Each pulse on SRCLK moves one bit in. A pulse on RCLK copies them to the outputs. Three Uno pins can so control 8 outputs, or more with several chips in a row.",
+      wiring: "Place it across the centre gap, notch to the left. VCC and SRCLR to 5V, GND and OE to GND. SER, SRCLK and RCLK go to three digital pins. In a sketch, set the latch LOW, call shiftOut(data, clock, MSBFIRST, value), then set the latch HIGH.",
+      limits: "Each output can give about 20 mA, but the whole chip only 70 mA, so use 330 Ω or more with each LED. If SRCLR is left unconnected the chip may keep clearing itself; here it reads as low.",
+    },
+  },
+  {
+    type: "rtc",
+    name: "Clock module",
+    category: "Input",
+    blurb: "DS3231 real-time clock, I²C",
+    pins: [
+      { id: "gnd", x: 0, y: 0, label: "GND" },
+      { id: "vcc", x: 1, y: 0, label: "VCC (2.3 to 5.5 V)" },
+      { id: "sda", x: 2, y: 0, label: "SDA (data)" },
+      { id: "scl", x: 3, y: 0, label: "SCL (clock)" },
+    ],
+    box: { x: -4, y: -9.8, w: 11, h: 10.4 },
+    defaults: { start: "clock" },
+    props: [
+      { key: "start", label: "When the simulation starts", kind: "choice", options: [{ value: "clock", label: "Set to this computer's time" }, { value: "lost", label: "Never set (new battery)" }] },
+    ],
+    learn: {
+      what: "A clock that keeps the date and time by itself. A coin cell on the module keeps it going when the project is switched off, which the Uno cannot do: millis() starts from zero every time.",
+      wiring: "VCC to 5V, GND to GND, SDA to A4 and SCL to A5. In a sketch, #include <RTClib.h>, make an RTC_DS3231 rtc, call rtc.begin(), then read rtc.now(). If rtc.lostPower() is true, set the time once with rtc.adjust().",
+      limits: "Good to about a minute a year. It answers at I²C address 0x68, so it can share A4 and A5 with an OLED. It knows nothing of time zones or summer time. Its alarms and square-wave output are not simulated.",
     },
   },
   {

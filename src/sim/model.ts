@@ -1,5 +1,5 @@
 import { BATTERIES, CATALOG, HOLE_BY_ID, LED_COLORS, type PartType, type PinDef } from "./catalog";
-import { DEVICE_SUPPLY, UNO_PIN_IDS } from "./pins";
+import { DEVICE_SUPPLY, KEYPAD, UNO_PIN_IDS } from "./pins";
 import type { Elem } from "./solver";
 
 export type Rot = 0 | 1 | 2 | 3;
@@ -131,7 +131,7 @@ export function collides(doc: Doc, part: Part): boolean {
 /* ---------- Netlist ---------- */
 
 export interface Runtime {
-  /** Ids of push buttons currently held down. */
+  /** Ids of push buttons currently held down, and keypad keys as "id:key". */
   pressed: Set<string>;
   /** Parts destroyed during this run (they act as an open circuit). */
   burned: Set<string>;
@@ -159,13 +159,16 @@ export interface DeviceHandle {
   load?: Extract<Elem, { k: "R" }>;
   /** Output pin drivers, by pin id. */
   drivers: Map<string, Extract<Elem, { k: "V" }>>;
-  vcc: number;
-  gnd: number;
+  /** Supply nodes; a keypad has none. */
+  vcc?: number;
+  gnd?: number;
 }
 
 export interface Compiled {
   /** For each device pin ("part.pin") tied to a Uno pin, that pin's Arduino number. */
   bindings: Map<string, number>;
+  /** For each device pin wired to other devices' pins, those pins ("part.pin"). */
+  links: Map<string, string[]>;
   devices: Map<string, DeviceHandle>;
   uno?: UnoHandle;
   nodeCount: number;
@@ -181,6 +184,13 @@ export const METER_AMP_OHMS = 0.05;
 export const MOTOR_OHMS = 6;
 export const BUZZER_OHMS = 250;
 const VT = 0.02585;
+
+/** Pins that a device drives into the circuit. */
+const DRIVEN: Partial<Record<PartType, string[]>> = {
+  hcsr04: ["echo"],
+  dht11: ["data"],
+  shiftreg: ["qa", "qb", "qc", "qd", "qe", "qf", "qg", "qh", "qhs"],
+};
 
 /** Saturation current for a diode that drops `vf` volts at `i0` amps. */
 function satCurrent(vf: number, i0: number, nvt: number, rs: number): number {
@@ -375,16 +385,21 @@ export function compile(doc: Doc, rt: Runtime): Compiled {
       case "servo":
       case "hcsr04":
       case "lcd1602":
-      case "oled": {
+      case "oled":
+      case "dht11":
+      case "neopixel":
+      case "shiftreg":
+      case "rtc": {
         const sup = DEVICE_SUPPLY[p.type];
-        const handle: DeviceHandle = { drivers: new Map(), vcc: N(id, sup.vcc), gnd: N(id, sup.gnd) };
-        const load: Extract<Elem, { k: "R" }> = { k: "R", a: handle.vcc, b: handle.gnd, r: 500, part: id, tag: "load" };
+        const vcc = N(id, sup.vcc), gnd = N(id, sup.gnd);
+        const handle: DeviceHandle = { drivers: new Map(), vcc, gnd };
+        const load: Extract<Elem, { k: "R" }> = { k: "R", a: vcc, b: gnd, r: 500, part: id, tag: "load" };
         elems.push(load);
         handle.load = load;
-        if (p.type === "hcsr04") {
-          const echo: Extract<Elem, { k: "V" }> = { k: "V", a: N(id, "echo"), b: handle.gnd, v: 0, r: 1e9, part: id, dev: "echo" };
-          elems.push(echo);
-          handle.drivers.set("echo", echo);
+        for (const pin of DRIVEN[p.type] ?? []) {
+          const e: Extract<Elem, { k: "V" }> = { k: "V", a: N(id, pin), b: gnd, v: 0, r: 1e9, part: id, dev: pin };
+          elems.push(e);
+          handle.drivers.set(pin, e);
         }
         if (p.type === "lcd1602" && !rt.burned.has(`${id}:bl`)) {
           const nvt = 2 * VT;
@@ -395,6 +410,12 @@ export function compile(doc: Doc, rt: Runtime): Compiled {
         devices.set(id, handle);
         break;
       }
+      case "keypad":
+        KEYPAD.forEach((keys, r) => [...keys].forEach((key, k) => {
+          if (rt.pressed.has(`${id}:${key}`)) elems.push({ k: "R", a: N(id, `r${r + 1}`), b: N(id, `c${k + 1}`), r: 50, part: id, tag: "link" });
+        }));
+        devices.set(id, { drivers: new Map() });
+        break;
       case "tmp36":
         // About 50 µA of quiescent draw, and a buffered output that only drives when powered.
         elems.push({ k: "R", a: N(id, "vcc"), b: N(id, "gnd"), r: 100000, part: id, tag: "load" });
@@ -445,6 +466,7 @@ export function compile(doc: Doc, rt: Runtime): Compiled {
   // be matched to the Uno pin that drives it. A series resistor up to 1 kΩ (a protection resistor)
   // does not break the match.
   const bindings = new Map<string, number>();
+  const links = new Map<string, string[]>();
   if (board && devices.size) {
     const lp = new Map<string, string>();
     for (const key of parent.keys()) lp.set(key, find(key));
@@ -466,6 +488,15 @@ export function compile(doc: Doc, rt: Runtime): Compiled {
       if (!unoByNet.has(root)) unoByNet.set(root, i);
     });
     const smallResistors = doc.parts.filter((r) => r.type === "resistor" && Number(r.props.ohms) <= 1000);
+    const devNets = new Map<string, string[]>();
+    for (const dev of doc.parts) {
+      if (!devices.has(dev.id)) continue;
+      for (const pin of CATALOG[dev.type].pins) {
+        const key = `${dev.id}.${pin.id}`, root = lfind(key);
+        devNets.set(root, [...(devNets.get(root) ?? []), key]);
+      }
+    }
+    for (const keys of devNets.values()) if (keys.length > 1) for (const k of keys) links.set(k, keys.filter((x) => x !== k));
     for (const dev of doc.parts) {
       if (!devices.has(dev.id)) continue;
       for (const pin of CATALOG[dev.type].pins) {
@@ -486,6 +517,7 @@ export function compile(doc: Doc, rt: Runtime): Compiled {
 
   return {
     bindings,
+    links,
     devices,
     uno: unoHandle,
     nodeCount: count,

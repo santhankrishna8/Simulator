@@ -6,6 +6,7 @@ import type { PartLive } from "@/sim/engine";
 import { glyph } from "@/sim/lcdfont";
 import { OLED_H, OLED_W, pixel } from "@/sim/ssd1306";
 import type { Part } from "@/sim/model";
+import { KEYPAD } from "@/sim/pins";
 import { useStore } from "@/store";
 
 /** SVG units per grid unit (0.1 inch). */
@@ -1007,6 +1008,125 @@ function OledGfx({ part, live }: GProps) {
   );
 }
 
+function Dht() {
+  return (
+    <g>
+      {[0, 10, 20].map((x) => <Lead key={x} d={`M${x} 0 V-9`} />)}
+      <rect x={-18} y={-95} width={56} height={89} rx={3} fill="#1d2b3a" />
+      <rect x={-13} y={-88} width={46} height={62} rx={3} fill="#3f8fd2" />
+      <rect x={-13} y={-88} width={46} height={62} rx={3} fill="url(#g-shade-v)" opacity={0.45} />
+      {[0, 1, 2, 3, 4].map((r) => [0, 1, 2].map((c) => <rect key={`${r}${c}`} x={-7.5 + c * 12.5} y={-81 + r * 10} width={10} height={5} rx={1.6} fill="#1b4c78" />))}
+      <g fontSize={5} fill="#cddbe8" textAnchor="middle" fontFamily="var(--font-mono)">
+        {["+", "DATA", "−"].map((t, i) => <text key={t} x={-4 + i * 14} y={-14}>{t}</text>)}
+      </g>
+    </g>
+  );
+}
+
+const PAD_BLUE = "#2467b5";
+
+function KeypadGfx({ part }: GProps) {
+  const pressed = useStore((s) => s.pressed);
+  const set = useStore((s) => s.setPressed);
+  return (
+    <g>
+      {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => <Lead key={i} d={`M${i * 10} 0 V-16`} />)}
+      <rect x={-5} y={-30} width={80} height={20} fill="#1c1e21" />
+      <rect x={-50} y={-240} width={170} height={216} rx={7} fill="#25282c" />
+      <rect x={-44} y={-234} width={158} height={204} rx={5} fill="none" stroke="#4a4f55" strokeWidth={1} />
+      {KEYPAD.map((row, r) => [...row].map((key, c) => {
+        const id = `${part.id}:${key}`;
+        const down = pressed.has(id);
+        const special = /[A-D*#]/.test(key);
+        return (
+          <g
+            key={key}
+            className="hit-control"
+            role="button"
+            aria-label={`Key ${key}`}
+            transform={`translate(${-36 + c * 37.5} ${-226 + r * 48.5})`}
+            onPointerDown={(e) => {
+              e.stopPropagation();
+              (e.currentTarget as Element).setPointerCapture(e.pointerId);
+              set(id, true);
+            }}
+            onPointerUp={() => set(id, false)}
+            onPointerCancel={() => set(id, false)}
+          >
+            <rect width={30} height={41} rx={5} fill={special ? "#b8322c" : PAD_BLUE} opacity={down ? 0.65 : 1} stroke={down ? "#fff" : "#e6ebf0"} strokeWidth={down ? 2 : 0.8} />
+            <text x={15} y={28} fontSize={20} fontWeight={600} fill="#fff" textAnchor="middle">{key}</text>
+          </g>
+        );
+      }))}
+    </g>
+  );
+}
+
+function PixelStrip({ live }: GProps) {
+  return (
+    <g>
+      {[0, 10, 20].map((y) => <Lead key={y} d={`M0 ${y} H12`} />)}
+      <rect x={7} y={-13} width={212} height={46} rx={3} fill="#17191c" />
+      <g fontSize={5} fill="#c9d0d6" fontFamily="var(--font-mono)">
+        {["5V", "DIN", "GND"].map((t, i) => <text key={t} x={13} y={i * 10 + 2}>{t}</text>)}
+      </g>
+      {Array.from({ length: 8 }, (_, i) => {
+        const c = live?.pixels?.[i];
+        const peak = c ? Math.max(...c) : 0;
+        // Eyes see dim light as brighter than the numbers say, so lift low values.
+        const glow = Math.pow(peak / 255, 0.45);
+        const shade = peak ? `rgb(${c!.map((v) => Math.round((v / peak) * 255)).join(" ")})` : "none";
+        const x = 42 + i * 23;
+        return (
+          <g key={i}>
+            {peak > 0 && <circle cx={x} cy={10} r={11 + glow * 9} fill={shade} opacity={0.3 * glow} />}
+            <rect x={x - 8.5} y={1.5} width={17} height={17} rx={1.5} fill="#eceff1" />
+            <circle cx={x} cy={10} r={6.6} fill="#d3d8db" />
+            {peak > 0 && <circle cx={x} cy={10} r={6.6} fill={shade} opacity={0.25 + 0.75 * glow} />}
+          </g>
+        );
+      })}
+    </g>
+  );
+}
+
+function ShiftRegGfx() {
+  return (
+    <g>
+      {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => (
+        <g key={i}>
+          <rect x={i * 10 - 1.5} y={-31} width={3} height={7} fill="url(#g-metal-h)" />
+          <rect x={i * 10 - 1.5} y={-6} width={3} height={7} fill="url(#g-metal-h)" />
+        </g>
+      ))}
+      <rect x={-6} y={-26} width={82} height={22} rx={1.5} fill="#232528" />
+      <rect x={-6} y={-26} width={82} height={22} rx={1.5} fill="url(#g-shade-v)" opacity={0.3} />
+      <path d="M-6 -18.5 A3.5 3.5 0 0 1 -6 -11.5" fill="#0d0e0f" />
+      <circle cx={0} cy={-8.5} r={1.3} fill="#5a5f64" />
+      <text x={37} y={-12} fontSize={8} fill="#c9ced2" textAnchor="middle" fontFamily="var(--font-mono)">74HC595</text>
+    </g>
+  );
+}
+
+function RtcGfx() {
+  return (
+    <g>
+      {[0, 10, 20, 30].map((x) => <Lead key={x} d={`M${x} 0 V-9`} />)}
+      <rect x={-39} y={-97} width={108} height={91} rx={3} fill="#1f4fa3" />
+      <rect x={-39} y={-97} width={108} height={91} rx={3} fill="url(#g-shade-v)" opacity={0.35} />
+      {[[-32, -90], [62, -90], [-32, -13], [62, -13]].map(([x, y]) => <circle key={`${x}${y}`} cx={x} cy={y} r={3} fill="#d8dfe8" />)}
+      <circle cx={-1} cy={-56} r={29} fill="#2a2e33" />
+      <circle cx={-1} cy={-56} r={25} fill="url(#g-metal)" />
+      <text x={-1} y={-52} fontSize={10} fill="#5d646a" textAnchor="middle" fontFamily="var(--font-mono)">+ 3V</text>
+      <rect x={35} y={-72} width={24} height={34} rx={1} fill="#1b1d20" />
+      <text x={47} y={-52} fontSize={5} fill="#c9ced2" textAnchor="middle" fontFamily="var(--font-mono)">DS3231</text>
+      <g fontSize={4.5} fill="#dfe8f7" textAnchor="middle" fontFamily="var(--font-mono)">
+        {["GND", "VCC", "SDA", "SCL"].map((t, i) => <text key={t} x={i * 10} y={-12}>{t}</text>)}
+      </g>
+    </g>
+  );
+}
+
 /* ---------- Dispatcher ---------- */
 
 interface GProps {
@@ -1028,6 +1148,11 @@ export function PartGraphic({ part, live }: GProps) {
     case "lcd1602": return <Lcd part={part} live={live} />;
     case "scope": return <Scope part={part} live={live} />;
     case "oled": return <OledGfx part={part} live={live} />;
+    case "dht11": return <Dht />;
+    case "keypad": return <KeypadGfx part={part} />;
+    case "neopixel": return <PixelStrip part={part} live={live} />;
+    case "shiftreg": return <ShiftRegGfx />;
+    case "rtc": return <RtcGfx />;
     case "battery9v": return <Battery9V />;
     case "batteryAA2": return <AAHolder cells={2} />;
     case "batteryAA4": return <AAHolder cells={4} />;

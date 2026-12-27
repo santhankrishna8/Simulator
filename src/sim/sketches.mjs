@@ -453,4 +453,158 @@ void loop() {
   delay(100);
 }
 `,
+
+  weather: `// Humidity sensor: read a DHT11 over a single wire.
+#include <DHT.h>
+
+DHT dht(2, DHT11);          // data pin, kind of sensor
+
+void setup() {
+  Serial.begin(9600);
+  dht.begin();
+}
+
+void loop() {
+  delay(2000);              // the sensor needs a rest between readings
+
+  float humidity = dht.readHumidity();
+  float celsius = dht.readTemperature();
+
+  if (isnan(humidity) || isnan(celsius)) {   // "not a number": no answer came
+    Serial.println("No answer. Check DATA and the power.");
+    return;
+  }
+
+  Serial.print("Temperature: ");
+  Serial.print(celsius);
+  Serial.print(" C   Humidity: ");
+  Serial.print(humidity);
+  Serial.println(" %");
+}
+`,
+
+  rainbow: `// Light strip: a rainbow that moves along eight lights.
+#include <Adafruit_NeoPixel.h>
+
+const int COUNT = 8;
+Adafruit_NeoPixel strip(COUNT, 6, NEO_GRB + NEO_KHZ800);   // lights, data pin, type
+
+uint16_t start = 0;                    // where on the colour wheel the first light is
+
+void setup() {
+  strip.begin();
+  strip.setBrightness(60);             // out of 255: easy on the eyes and on the USB port
+}
+
+void loop() {
+  for (int i = 0; i < COUNT; i++) {
+    uint16_t hue = start + i * (65536L / COUNT);   // spread the wheel over the strip
+    strip.setPixelColor(i, strip.ColorHSV(hue));
+  }
+  strip.show();                        // nothing changes until show() sends the colours
+  start += 512;
+  delay(20);
+}
+`,
+
+  codelock: `// Keypad: type 1234 then # to unlock. * starts again.
+#include <Keypad.h>
+
+const byte ROWS = 4;
+const byte COLS = 4;
+char keys[ROWS][COLS] = {
+  { '1', '2', '3', 'A' },
+  { '4', '5', '6', 'B' },
+  { '7', '8', '9', 'C' },
+  { '*', '0', '#', 'D' }
+};
+byte rowPins[ROWS] = { 9, 8, 7, 6 };
+byte colPins[COLS] = { 5, 4, 3, 2 };
+Keypad keypad = Keypad(makeKeymap(keys), rowPins, colPins, ROWS, COLS);
+
+const String CODE = "1234";
+String typed = "";
+
+void setup() {
+  Serial.begin(9600);
+  pinMode(LED_BUILTIN, OUTPUT);
+  Serial.println("Enter the code, then #");
+}
+
+void loop() {
+  char key = keypad.getKey();          // 0 when nothing new was pressed
+  if (!key) return;
+
+  Serial.print("Key: ");
+  Serial.println(key);
+
+  if (key == '*') {
+    typed = "";
+  } else if (key == '#') {
+    bool open = (typed == CODE);
+    Serial.println(open ? "Unlocked" : "Wrong code");
+    digitalWrite(LED_BUILTIN, open);
+    typed = "";
+  } else {
+    typed += key;
+  }
+}
+`,
+
+  shiftcount: `// Shift register: a 74HC595 runs a 7-segment digit from only three pins.
+const int DATA = 11;    // SER
+const int CLOCK = 12;   // SRCLK
+const int LATCH = 8;    // RCLK
+
+// One bit for each segment. From right to left: a b c d e f g
+const byte DIGITS[10] = {
+  B0111111, B0000110, B1011011, B1001111, B1100110,
+  B1101101, B1111101, B0000111, B1111111, B1101111
+};
+
+void setup() {
+  pinMode(DATA, OUTPUT);
+  pinMode(CLOCK, OUTPUT);
+  pinMode(LATCH, OUTPUT);
+}
+
+void show(byte pattern) {
+  digitalWrite(LATCH, LOW);                    // keep the old digit while the new one moves in
+  shiftOut(DATA, CLOCK, MSBFIRST, pattern);    // eight bits, one after another
+  digitalWrite(LATCH, HIGH);                   // now show them all at once
+}
+
+void loop() {
+  for (int n = 0; n < 10; n++) {
+    show(DIGITS[n]);
+    delay(500);
+  }
+}
+`,
+
+  clock: `// Clock module: read the date and time from a DS3231 over I2C.
+#include <Wire.h>
+#include <RTClib.h>
+
+RTC_DS3231 rtc;
+
+void setup() {
+  Serial.begin(9600);
+  if (!rtc.begin()) {
+    Serial.println("No clock found. Check SDA, SCL and the power.");
+    for (;;) {}                                   // stop here
+  }
+  if (rtc.lostPower()) {                          // a new battery: nobody has set it yet
+    Serial.println("The clock was not set. Setting it now.");
+    rtc.adjust(DateTime(2026, 1, 1, 12, 0, 0));   // year, month, day, hour, minute, second
+  }
+}
+
+void loop() {
+  DateTime now = rtc.now();
+  char text[20] = "YYYY-MM-DD hh:mm:ss";          // toString() fills in this pattern
+  Serial.println(now.toString(text));
+  delay(1000);
+}
+`,
 };

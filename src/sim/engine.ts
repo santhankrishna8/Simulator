@@ -1,9 +1,11 @@
 import { BATTERIES, HOLE_BY_ID, formatSI } from "./catalog";
-import { Device, HcSr04, Lcd1602, Oled, Servo, type DeviceCtx, type DeviceLive } from "./devices";
+import {
+  Device, Dht11, HcSr04, I2cDevice, Keypad, Lcd1602, NeoPixel, Oled, Rtc, Servo, ShiftReg, type DeviceCtx, type DeviceLive,
+} from "./devices";
 import type { I2cSlave } from "./i2c";
 import { CPU_HZ, Mcu, UNO_PIN_IDS, makeEeprom, parseHex, type PinMode } from "./mcu";
 import { compile, type Compiled, type Doc, type PinRef, type Runtime, type UnoHandle } from "./model";
-import { DEVICE_SUPPLY, I2C_SCL, I2C_SDA } from "./pins";
+import { DEVICE_SUPPLY, I2C_SCL, I2C_SDA, isDevice } from "./pins";
 import { ScopeBuf, scopeView, type ScopeStats } from "./scope";
 import { bjtCurrents, currentOf, makeState, solve } from "./solver";
 
@@ -95,6 +97,19 @@ export function voltageAt(snap: Snapshot, doc: Doc, ref: PinRef): number | undef
   return snap.volts[`${ref.part}.${ref.pin}`];
 }
 
+/** What to call a device in a warning, and the supply it wants. */
+const DEVICE_INFO: Record<string, { name: string; volts: string; make: new (ctx: DeviceCtx) => Device }> = {
+  servo: { name: "Servo", volts: "4 to 6", make: Servo },
+  hcsr04: { name: "Ultrasonic sensor", volts: "about 5", make: HcSr04 },
+  lcd1602: { name: "LCD", volts: "about 5", make: Lcd1602 },
+  oled: { name: "OLED", volts: "about 5", make: Oled },
+  dht11: { name: "Humidity sensor", volts: "3 to 5.5", make: Dht11 },
+  neopixel: { name: "Light strip", volts: "about 5", make: NeoPixel },
+  shiftreg: { name: "Shift register", volts: "2 to 6", make: ShiftReg },
+  rtc: { name: "Clock module", volts: "2.3 to 5.5", make: Rtc },
+  keypad: { name: "Keypad", volts: "no", make: Keypad },
+};
+
 const OFF = 1e9; // ohms: an unpowered or high-impedance pin
 const PIN_OHMS = 25; // output driver resistance of an ATmega328P pin
 const PULLUP_OHMS = 35_000;
@@ -153,8 +168,14 @@ export class Engine {
   private devKinds = new Map<string, string>();
   private bindings = new Map<string, number>();
   private byUnoPin = new Map<number, { device: Device; pin: string }[]>();
-  /** Uno pins whose input level comes straight from a device's output, not the circuit solver. */
-  private directPins = new Set<number>();
+  /** Devices to tell when the Uno drives or releases a pin, for wires that carry signals both ways. */
+  private byUnoLine = new Map<number, { device: Device; pin: string }[]>();
+  /** Uno pins wired to a device's output, which may set their level itself, ahead of the circuit solver. */
+  private directPins = new Map<number, { device: Device; pin: string }>();
+  /** For each device output, the inputs of other devices wired to it. */
+  private links = new Map<string, { device: Device; pin: string }[]>();
+  /** Device inputs that get their level from another device's output. */
+  private linked = new Set<string>();
   /** I²C devices on the bus, by address; shared with the chip's bus. */
   private i2cSlaves = new Map<number, I2cSlave>();
   private devLevel = new Map<string, boolean>();
@@ -215,6 +236,7 @@ export class Engine {
       this.afterWatchdog = false;
       this.mcu.i2c.slaves = this.i2cSlaves;
       this.mcu.onPin = (pin, level) => this.byUnoPin.get(pin)?.forEach((t) => t.device.input(t.pin, level));
+      this.mcu.onDrive = (pin, mode) => this.byUnoLine.get(pin)?.forEach((t) => t.device.line(t.pin, mode));
       this.devices.forEach((d) => d.onChipReset());
       this.cycleDebt = 0;
       this.lastLevel = [];
@@ -245,7 +267,14 @@ export class Engine {
       if (i >= 14) mcu.adc.channelValues[i - 14] = Math.min(5, Math.max(0, volts));
       const mode = this.lastModes[i];
       if (mode !== "input" && mode !== "pullup") return;
-      if (this.directPins.has(i)) return; // a device sets this input at an exact cycle
+      const direct = this.directPins.get(i);
+      if (direct?.device.decides(direct.pin)) {
+        // The device sets this input at an exact cycle; this only catches up after a restart.
+        const out = !!direct.device.outputs[direct.pin];
+        if (out !== this.lastLevel[i]) mcu.setInput(i, out);
+        this.lastLevel[i] = out;
+        return;
+      }
       // Schmitt-trigger thresholds from the datasheet: high above 0.6 Vcc, low below 0.3 Vcc.
       const prev = this.lastLevel[i];
       const level = volts > 0.6 * vcc ? true : volts < 0.3 * vcc ? false : (prev ?? false);
@@ -304,10 +333,10 @@ export class Engine {
 
 
   /** Create, update and remove device models to match the document. Run once per frame. */
-  private syncDevices(doc: Doc, c: Compiled) {
+  private syncDevices(doc: Doc, c: Compiled, pressed: Set<string>) {
     const live = new Set<string>();
     for (const part of doc.parts) {
-      if (!(part.type in DEVICE_SUPPLY)) continue;
+      if (!isDevice(part.type)) continue;
       live.add(part.id);
       if (this.devKinds.get(part.id) !== part.type) {
         const id = part.id;
@@ -318,14 +347,14 @@ export class Engine {
             const dev = this.devices.get(id);
             if (dev) dev.outputs[pin] = level;
             const up = this.bindings.get(`${id}.${pin}`);
-            const mode = up === undefined ? undefined : this.lastModes[up];
-            if (up !== undefined && this.mcu && (mode === "input" || mode === "pullup")) {
-              this.mcu.setInput(up, level);
+            if (up !== undefined && this.mcu) {
+              this.mcu.setInput(up, level); // the chip ignores it while the pin is an output
               this.lastLevel[up] = level;
             }
+            this.links.get(`${id}.${pin}`)?.forEach((t) => t.device.input(t.pin, level));
           },
         };
-        this.devices.set(id, part.type === "servo" ? new Servo(ctx) : part.type === "hcsr04" ? new HcSr04(ctx) : part.type === "oled" ? new Oled(ctx) : new Lcd1602(ctx));
+        this.devices.set(id, new DEVICE_INFO[part.type].make(ctx));
         this.devKinds.set(id, part.type);
       }
       this.devices.get(part.id)!.props = part.props;
@@ -337,7 +366,10 @@ export class Engine {
     }
     this.bindings = c.bindings;
     this.byUnoPin.clear();
+    this.byUnoLine.clear();
     this.directPins.clear();
+    this.links.clear();
+    this.linked.clear();
     c.bindings.forEach((unoPin, key) => {
       const [id, pin] = key.split(".");
       const device = this.devices.get(id);
@@ -346,11 +378,29 @@ export class Engine {
         const list = this.byUnoPin.get(unoPin) ?? [];
         list.push({ device, pin });
         this.byUnoPin.set(unoPin, list);
-      } else this.directPins.add(unoPin); // an output pin such as ECHO
+      } else if (device.drives.includes(pin)) {
+        this.directPins.set(unoPin, { device, pin });
+        this.byUnoLine.set(unoPin, [...(this.byUnoLine.get(unoPin) ?? []), { device, pin }]);
+      }
     });
+    c.links.forEach((others, key) => {
+      const [id, pin] = key.split(".");
+      if (!this.devices.get(id)?.drives.includes(pin)) return;
+      const targets = others.flatMap((o) => {
+        const [oid, opin] = o.split(".");
+        const device = this.devices.get(oid);
+        if (!device?.inputs.includes(opin as never) || c.bindings.has(o)) return [];
+        this.linked.add(o);
+        return [{ device, pin: opin }];
+      });
+      if (targets.length) this.links.set(key, targets);
+    });
+    for (const [id, dev] of this.devices) {
+      if (dev instanceof Keypad) dev.setHeld([...pressed].filter((k) => k.startsWith(`${id}:`)).map((k) => k.slice(id.length + 1)).sort());
+    }
 
     for (const [id, dev] of this.devices) {
-      if (dev instanceof Oled) dev.onBus = c.bindings.get(`${id}.sda`) === I2C_SDA && c.bindings.get(`${id}.scl`) === I2C_SCL;
+      if (dev instanceof I2cDevice) dev.onBus = c.bindings.get(`${id}.sda`) === I2C_SDA && c.bindings.get(`${id}.scl`) === I2C_SCL;
     }
     this.refreshI2c();
   }
@@ -358,18 +408,20 @@ export class Engine {
   /** I²C devices answer only if SDA and SCL reach the Uno's A4 and A5 and they have power. Checked every step. */
   private refreshI2c() {
     this.i2cSlaves.clear();
-    for (const dev of this.devices.values()) if (dev instanceof Oled && dev.onBus && dev.powered) this.i2cSlaves.set(dev.address, dev.slave);
+    for (const dev of this.devices.values()) if (dev instanceof I2cDevice && dev.onBus && dev.powered) this.i2cSlaves.set(dev.address, dev.slave);
   }
 
   /** Before a solve: set each device's load and output drivers. */
-  private driveDevices(c: Compiled) {
+  private driveDevices(c: Compiled, v: Float64Array) {
     c.devices.forEach((h, id) => {
       const dev = this.devices.get(id);
       if (!dev) return;
       if (h.load) h.load.r = dev.load();
+      const vcc = h.vcc === undefined || h.gnd === undefined ? 0 : v[h.vcc] - v[h.gnd];
       h.drivers.forEach((e, pin) => {
-        e.v = dev.outputs[pin] ? 5 : 0;
-        e.r = dev.powered ? 50 : OFF;
+        const d = dev.driver(pin, vcc);
+        e.v = d.v;
+        e.r = d.r;
       });
     });
   }
@@ -379,14 +431,17 @@ export class Engine {
     c.devices.forEach((h, id) => {
       const dev = this.devices.get(id);
       if (!dev) return;
-      const vcc = v[h.vcc] - v[h.gnd];
+      const gnd = h.gnd === undefined ? 0 : v[h.gnd];
+      const vcc = h.vcc === undefined ? 0 : v[h.vcc] - gnd;
+      dev.outAmps = 0;
+      h.drivers.forEach((e) => (dev.outAmps += Math.max(0, (e.v - (v[e.a] - v[e.b])) / e.r)));
       const pinV = (pin: string) => {
         const n = c.nodeOf.get(`${id}.${pin}`);
-        return n === undefined ? 0 : v[n] - v[h.gnd];
+        return n === undefined ? 0 : v[n] - gnd;
       };
       // Inputs that are not wired straight to a Uno pin are read as voltages.
       for (const pin of dev.inputs) {
-        if (this.bindings.has(`${id}.${pin}`)) continue;
+        if (this.bindings.has(`${id}.${pin}`) || this.linked.has(`${id}.${pin}`)) continue;
         const key = `${id}.${pin}`;
         const volts = pinV(pin);
         const prev = this.devLevel.get(key);
@@ -426,7 +481,7 @@ export class Engine {
     this.omega.forEach((w, id) => emf.set(id, MOTOR_K * w));
     const rt: Runtime = { pressed, burned: this.burned, emf, relays: this.relays };
     let c: Compiled = compile(doc, rt);
-    this.syncDevices(doc, c);
+    this.syncDevices(doc, c, pressed);
     let state = makeState(c.elems);
     const load = () => {
       c.elems.forEach((e, idx) => {
@@ -468,7 +523,7 @@ export class Engine {
 
     for (let s = 0; s < steps; s++) {
       if (c.uno) this.driveUno(c.uno);
-      this.driveDevices(c);
+      this.driveDevices(c, v);
       for (const t of tmp36s) {
         const supply = this.tmp36Supply.get(t.id) ?? 0;
         t.e.v = 0.5 + 0.01 * t.celsius;
@@ -601,7 +656,8 @@ export class Engine {
       if (burnedNow) {
         // A part just failed open; rebuild the netlist without it.
         c = compile(doc, rt);
-        this.syncDevices(doc, c);
+        this.syncDevices(doc, c, pressed);
+        v = new Float64Array(c.nodeCount);
         state = makeState(c.elems);
         load();
       }
@@ -856,9 +912,16 @@ export class Engine {
           }
           break;
         }
+        case "keypad":
+          parts[id] = { v: 0, i: 0, p: 0, ...this.devices.get(id)?.live() };
+          break;
         case "servo":
         case "hcsr04":
         case "lcd1602":
+        case "dht11":
+        case "neopixel":
+        case "shiftreg":
+        case "rtc":
         case "oled": {
           const dev = this.devices.get(id);
           const sup = DEVICE_SUPPLY[part.type];
@@ -867,16 +930,30 @@ export class Engine {
           if (dev && !dev.powered) {
             warnings.push({
               id: `nopower-${id}`, level: "info", part: id,
-              title: `${part.type === "servo" ? "Servo" : part.type === "hcsr04" ? "Ultrasonic sensor" : part.type === "oled" ? "OLED" : "LCD"} has no power`,
-              why: `It sees ${formatSI(Math.max(0, supply), "V")} across its supply pins and needs ${part.type === "servo" ? "4 to 6" : "about 5"} V. Check that both the power and ground pins are connected.`,
+              title: `${DEVICE_INFO[part.type].name} has no power`,
+              why: `It sees ${formatSI(Math.max(0, supply), "V")} across its supply pins and needs ${DEVICE_INFO[part.type].volts} V. Check that both the power and ground pins are connected.`,
               fix: "Connect the supply pin to 5 V and the ground pin to GND.",
             });
-          } else if (dev instanceof Oled && !dev.onBus) {
+          } else if (dev instanceof I2cDevice && !dev.onBus) {
             warnings.push({
               id: `i2c-${id}`, level: "info", part: id,
-              title: "The OLED is not on the I²C bus",
-              why: "A sketch can only reach this display through the Uno's I²C pins: SDA must go to A4 and SCL to A5. Right now at least one of them goes somewhere else.",
-              fix: "Wire the display's SDA to A4 and its SCL to A5.",
+              title: `The ${part.type === "oled" ? "OLED" : "clock module"} is not on the I²C bus`,
+              why: "A sketch can only reach it through the Uno's I²C pins: SDA must go to A4 and SCL to A5. Right now at least one of them goes somewhere else.",
+              fix: "Wire its SDA to A4 and its SCL to A5.",
+            });
+          } else if (dev instanceof ShiftReg && dev.cleared) {
+            warnings.push({
+              id: `srclr-${id}`, level: "info", part: id,
+              title: "The shift register is held clear",
+              why: "Its SRCLR pin is low or not connected. While it is low the chip empties itself, so nothing you send in stays.",
+              fix: "Connect SRCLR to 5 V, and OE to GND.",
+            });
+          } else if (dev instanceof ShiftReg && dev.outAmps > 0.07) {
+            warnings.push({
+              id: `srhot-${id}`, level: "warn", part: id,
+              title: "The shift register is supplying too much current",
+              why: `Its outputs are giving out ${formatSI(dev.outAmps, "A")} together. The whole chip is rated for 70 mA.`,
+              fix: "Use larger resistors, such as 470 Ω for each LED.",
             });
           } else if (part.type === "lcd1602") {
             const lcd = parts[id].lcd;

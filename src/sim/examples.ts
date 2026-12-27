@@ -364,5 +364,49 @@ function deviceExamples(): Example[] {
     [...oledWires, w(pin("pot1", "a"), U("5v"), RED), w(pin("pot1", "b"), U("gnd3"), BLACK), w(pin("pot1", "w"), U("a0"), BLUE)],
   );
 
-  return [rgb, sevenseg, servo, servoKnob, ultrasonic, lcdhello, pwmscope, plotter, i2cscan, oledhello];
+  const weather = make(
+    "weather", "Temperature and humidity",
+    "A DHT11 sends both readings over one wire. Move its sliders and watch the serial monitor.",
+    [uno(-30, 2), p("dht", "dht11", 8, 20)],
+    [w(pin("dht", "vcc"), U("5v"), RED), w(pin("dht", "data"), U("d2"), YELLOW), w(pin("dht", "gnd"), U("gnd2"), BLACK)],
+  );
+  const rainbow = make(
+    "rainbow", "Rainbow light strip",
+    "One pin sets eight lights to eight different colours.",
+    [uno(-30, 2), p("strip", "neopixel", 8, 14)],
+    [w(pin("strip", "vcc"), U("5v"), RED), w(pin("strip", "din"), U("d6"), GREEN2), w(pin("strip", "gnd"), U("gnd2"), BLACK)],
+  );
+  const padColors = [RED, ORANGE, YELLOW, GREEN2, BLUE, RED, ORANGE, YELLOW];
+  const codelock = make(
+    "codelock", "Keypad code lock",
+    "Press 1, 2, 3, 4 and then #. The L LED on the board lights when the code is right.",
+    [uno(-30, 2), p("pad", "keypad", 14, 26)],
+    ["r1", "r2", "r3", "r4", "c1", "c2", "c3", "c4"].map((id, i) => w(pin("pad", id), U(`d${9 - i}`), padColors[i])),
+  );
+  const shiftcount = make(
+    "shiftcount", "Shift register counter",
+    "A 74HC595 lets three pins do the work of seven on a 7-segment digit.",
+    [...sevenseg.doc.parts, p("sr", "shiftreg", 2, 11)],
+    [
+      w(U("5v"), hole(1, 1), RED), w(U("gnd3"), hole(1, 2), BLACK), w(U("gnd2"), hole(1, 18), BLACK),
+      w(U("d11"), hole(4, 4), YELLOW), w(U("d12"), hole(7, 4), GREEN2), w(U("d8"), hole(6, 4), BLUE),
+      w(hole(2, 5), hole(2, 1), RED), w(hole(8, 5), hole(8, 1), RED), w(hole(5, 5), hole(5, 2), BLACK), w(hole(9, 14), hole(9, 18), BLACK),
+      w(hole(3, 5), hole(21, 4), RED),      // a
+      w(hole(2, 13), hole(22, 5), ORANGE),  // b
+      w(hole(3, 13), hole(21, 14), YELLOW), // c
+      w(hole(4, 14), hole(11, 15), GREEN2), // d
+      w(hole(5, 13), hole(10, 15), BLUE),   // e
+      w(hole(6, 12), hole(11, 5), RED),     // f
+      w(hole(7, 12), hole(10, 4), ORANGE),  // g
+      w(hole(16, 14), hole(16, 18), BLACK),
+    ],
+  );
+  const clock = make(
+    "clock", "Real-time clock",
+    "A DS3231 keeps the date and time by itself. The sketch reads it once a second.",
+    [uno(-30, 2), p("rtc", "rtc", 10, 20)],
+    [w(pin("rtc", "gnd"), U("gnd2"), BLACK), w(pin("rtc", "vcc"), U("5v"), RED), w(pin("rtc", "sda"), U("a4"), GREEN2), w(pin("rtc", "scl"), U("a5"), YELLOW)],
+  );
+
+  return [rgb, sevenseg, servo, servoKnob, ultrasonic, lcdhello, pwmscope, plotter, i2cscan, oledhello, weather, rainbow, codelock, shiftcount, clock];
 }

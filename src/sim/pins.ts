@@ -10,7 +10,17 @@ export const DEVICE_SUPPLY: Record<string, { vcc: string; gnd: string }> = {
   hcsr04: { vcc: "vcc", gnd: "gnd" },
   lcd1602: { vcc: "vdd", gnd: "vss" },
   oled: { vcc: "vcc", gnd: "gnd" },
+  dht11: { vcc: "vcc", gnd: "gnd" },
+  neopixel: { vcc: "vcc", gnd: "gnd" },
+  shiftreg: { vcc: "vcc", gnd: "gnd" },
+  rtc: { vcc: "vcc", gnd: "gnd" },
 };
+
+/** Whether a part is one of the exact-timing devices. A keypad is, though it needs no supply. */
+export const isDevice = (type: string) => type === "keypad" || Object.hasOwn(DEVICE_SUPPLY, type);
+
+/** A keypad's keys, by row and column. */
+export const KEYPAD = ["123A", "456B", "789C", "*0#D"];
 
 /** The Uno's I²C pins in Arduino numbering: SDA is A4 (18) and SCL is A5 (19). */
 export const I2C_SDA = 18;
