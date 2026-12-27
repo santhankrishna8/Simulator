@@ -2,7 +2,8 @@
 
 import dynamic from "next/dynamic";
 import { useEffect, useRef, useState } from "react";
-import { useStore } from "@/store";
+import { reach, useOffline } from "@/offline/net";
+import { isBundled, useStore } from "@/store";
 
 const Plotter = dynamic(() => import("./Plotter"), { ssr: false });
 const Editor = dynamic(() => import("./Editor"), {
@@ -99,6 +100,17 @@ function SerialMonitor() {
   );
 }
 
+/** Only when it matters: this sketch cannot run until there is a connection. */
+function OfflineNote() {
+  const offline = useOffline();
+  const needsCompiler = useStore((s) => s.builtCode !== s.code && !isBundled(s.code));
+  return (
+    <div role="status">
+      {offline && needsCompiler && <p className="offline-note">You are offline. A new or changed sketch needs a connection to compile; the examples and everything else keep working.</p>}
+    </div>
+  );
+}
+
 let warmed = false;
 
 export default function Dock() {
@@ -114,7 +126,7 @@ export default function Dock() {
   useEffect(() => {
     if (warmed) return;
     warmed = true;
-    fetch("/api/compile").catch(() => {});
+    reach("/api/compile").catch(() => {});
   }, []);
 
   return (
@@ -154,6 +166,7 @@ export default function Dock() {
           <button type="button" className="btn is-ghost" onClick={() => set({ dockOpen: false })} aria-label="Close panel">Close</button>
         </div>
       </div>
+      <OfflineNote />
       <div className="dock-body">
         {tab === "code" ? (
           <>

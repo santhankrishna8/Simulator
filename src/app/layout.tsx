@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import "@fontsource-variable/host-grotesk";
 import "@fontsource-variable/jetbrains-mono";
 import "./globals.css";
+import AppUpdates from "@/components/AppUpdates";
 import { ThemeSync } from "@/components/Theme";
 
 export const metadata: Metadata = {
@@ -45,6 +46,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
       <body>
         {children}
         <ThemeSync />
+        <AppUpdates />
       </body>
     </html>
   );

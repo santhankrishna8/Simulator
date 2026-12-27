@@ -14,6 +14,7 @@ import { shelf, type ProjectMeta } from "./projects";
 import { buildNets, type Nets } from "./lessons/nets";
 import type { Frame } from "./lessons/types";
 import { describeBench } from "./tutor/describe";
+import { isOffline, reach } from "./offline/net";
 import { LIMITS, type Project } from "./share/sanitize";
 import {
   collides, holeMap, occupiedHoles, refPos, WIRE_COLORS,
@@ -243,6 +244,9 @@ function bundledIdFor(code: string): string | null {
   return Object.keys(SKETCHES).find((k) => SKETCHES[k as keyof typeof SKETCHES] === code) ?? null;
 }
 
+/** Whether a sketch runs without the compiler. */
+export const isBundled = (code: string) => bundledIdFor(code) !== null;
+
 /** The bundled program for a sketch, if the code is exactly one of the bundled sketches. */
 async function bundledHex(code: string): Promise<string | null> {
   const id = bundledIdFor(code);
@@ -457,10 +461,10 @@ export const useStore = create<State>((set, get) => {
   openTutor: (tutorOpen) => {
     set({ tutorOpen });
     if (tutorOpen && get().tutorConfigured === null) {
-      fetch("/api/tutor")
+      reach("/api/tutor")
         .then((r) => r.json())
         .then((d: { configured?: boolean }) => set({ tutorConfigured: !!d.configured }))
-        .catch(() => set({ tutorConfigured: false }));
+        .catch(() => {}); // not reachable says nothing about the key: asked again once it is
     }
   },
 
@@ -494,7 +498,7 @@ export const useStore = create<State>((set, get) => {
     const controller = new AbortController();
     tutorAbort = controller;
     try {
-      const res = await fetch("/api/tutor", {
+      const res = await reach("/api/tutor", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ question: q, history, bench }),
@@ -607,7 +611,7 @@ export const useStore = create<State>((set, get) => {
 
     let data: unknown = null;
     try {
-      const res = await fetch("/api/compile", {
+      const res = await reach("/api/compile", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ sketch: code }),
@@ -641,7 +645,13 @@ export const useStore = create<State>((set, get) => {
       set({ build: { status: "error", diagnostics: reply.diagnostics } });
       return;
     }
-    // No compiler reachable: an unchanged example still runs from its bundled program.
+    // No compiler reachable: the program already on the board is still good for the same sketch.
+    const { hex: old, builtCode } = get();
+    if (old && builtCode === code) {
+      finish(old, build.status === "ok" ? build : { status: "ok", diagnostics: [] });
+      return;
+    }
+    // And an unchanged example still runs from its bundled program.
     const bundled = await bundledHex(code);
     if (tick !== benchTick) return;
     if (bundled) {
@@ -652,7 +662,7 @@ export const useStore = create<State>((set, get) => {
       build: {
         status: "error",
         diagnostics: [],
-        message: (reply && !reply.ok && reply.message) || "Could not reach the compiler. Check your connection, or run an unchanged example, which works without it.",
+        message: (reply && !reply.ok && reply.message) || (isOffline() ? "You are offline, and this sketch has to be compiled first. Your work is saved: try again when you have a connection." : null) || "Could not reach the compiler. Check your connection, or run an unchanged example, which works without it.",
       },
     });
   },
