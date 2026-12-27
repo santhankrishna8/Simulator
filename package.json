@@ -12,6 +12,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@codemirror/autocomplete": "^6.20.4",
     "@codemirror/lang-cpp": "^6.0.3",
     "@codemirror/language": "^6.13.1",
     "@codemirror/lint": "^6.9.7",
