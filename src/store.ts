@@ -16,6 +16,7 @@ import { buildNets, type Nets } from "./lessons/nets";
 import type { Frame } from "./lessons/types";
 import { describeBench } from "./tutor/describe";
 import { LIMITS, type Project } from "./share/sanitize";
+import { stampLines } from "./sketch/serial";
 import {
   collides, holeMap, occupiedHoles, refPos, WIRE_COLORS,
   type Doc, type Part, type PinRef, type Rot,
@@ -57,7 +58,7 @@ interface Step {
   code?: string;
 }
 
-const SERIAL_LIMIT = 30_000;
+export const SERIAL_LIMIT = 30_000;
 
 interface State {
   doc: Doc;
@@ -88,6 +89,8 @@ interface State {
   hex: string | null;
   build: Build;
   serial: string;
+  /** When each line of `serial` began, in simulated seconds. */
+  serialTimes: number[];
   /** How well this device keeps up with the chosen pace, from the worker (1 is fully). */
   speed: number;
   /** Slow motion: simulated seconds per real second. 1 is real time. */
@@ -357,6 +360,7 @@ export const useStore = create<State>((set, get) => {
   hex: null,
   build: { status: "idle", diagnostics: [] },
   serial: "",
+  serialTimes: [],
   speed: 1,
   pace: 1,
   dockOpen: false,
@@ -741,7 +745,7 @@ export const useStore = create<State>((set, get) => {
     }
     set({
       snapshot, flow, speed, trace,
-      ...(serial ? { serial: (st.serial + serial).slice(-SERIAL_LIMIT) } : {}),
+      ...(serial ? { serial: (st.serial + serial).slice(-SERIAL_LIMIT), serialTimes: stampLines(st.serial, st.serialTimes, serial, snapshot.time, SERIAL_LIMIT) } : {}),
     });
     // A last frame can arrive just after Pause: show it, but do not start the tone again.
     // In slow motion there is no tone: at its true pitch it would tell the ear a lie about time.

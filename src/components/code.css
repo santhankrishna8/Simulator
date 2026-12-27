@@ -50,6 +50,10 @@
 .editor .cm-searchMatch { background: #fbe7a8; }
 .editor .cm-searchMatch-selected { background: #f3c95c; }
 
+.plotter-legend { align-items: center; }
+.plotter-tools { margin-left: auto; display: flex; gap: 6px; }
+.plotter-tools .btn { height: 28px; font-size: 13px; padding: 0 10px; }
+
 @media (max-width: 560px) {
   .code-tools { padding: 3px 6px; gap: 0; }
   .code-tools button, .code-tools label { padding: 0 7px; font-size: 13px; }
