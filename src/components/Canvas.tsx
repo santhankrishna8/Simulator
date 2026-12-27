@@ -128,6 +128,8 @@ export default function Canvas() {
     | null
   >(null);
   const wireDown = useRef<{ x: number; y: number } | null>(null);
+  /** How things stood before the finger now on a pin touched it, in case it turns out to be half a pinch. */
+  const beforePin = useRef<{ doc: Doc; wiring: PinRef | null } | null>(null);
 
   const pinAt = (target: EventTarget | null): PinRef | null => {
     const el = target as HTMLElement | null;
@@ -144,6 +146,12 @@ export default function Canvas() {
     if (pointers.current.size === 2) {
       // A second finger turns a part drag into a zoom: put the part back where it was.
       if (gesture.current?.kind === "part") st.set({ doc: gesture.current.from });
+      // ...and takes back a wire that the first finger started or finished.
+      if (beforePin.current) {
+        if (st.doc !== beforePin.current.doc) st.undo();
+        st.set({ wiring: beforePin.current.wiring });
+        beforePin.current = wireDown.current = null;
+      }
       setBox(null);
       const [a, b] = Array.from(pointers.current.values());
       gesture.current = { kind: "pinch", dist: Math.hypot(a.x - b.x, a.y - b.y) };
@@ -152,6 +160,7 @@ export default function Canvas() {
     const pin = pinAt(e.target);
     if (pin) {
       wireDown.current = st.wiring ? null : { x: e.clientX, y: e.clientY };
+      beforePin.current = { doc: st.doc, wiring: st.wiring };
       st.pinClicked(pin);
       return;
     }
@@ -241,6 +250,7 @@ export default function Canvas() {
 
   const onPointerUp = (e: React.PointerEvent) => {
     pointers.current.delete(e.pointerId);
+    beforePin.current = null;
     const g = gesture.current;
     const st = useStore.getState();
     if (g?.kind === "pinch") {
@@ -317,22 +327,35 @@ export default function Canvas() {
     const v = viewRef.current;
     return [Math.round((r.width / 2 - v.x) / v.k / U), Math.round((r.height / 2 - v.y) / v.k / U)];
   };
+  /** What each key is holding down. Shift or the selection may have changed by the time it comes up. */
+  const heldKeys = useRef(new Map<string, string>());
+  const hold = (e: React.KeyboardEvent, id: string) => {
+    if (e.repeat) return;
+    heldKeys.current.set(e.code, id);
+    useStore.getState().setPressed(id, true);
+  };
+  const letGo = (e: React.KeyboardEvent) => {
+    const id = heldKeys.current.get(e.code);
+    if (id === undefined) return;
+    heldKeys.current.delete(e.code);
+    useStore.getState().setPressed(id, false);
+  };
   /** A selected button or keypad key can be held down from the keyboard. */
-  const pressKey = (e: React.KeyboardEvent, down: boolean): boolean => {
+  const pressKey = (e: React.KeyboardEvent): boolean => {
     const st = useStore.getState();
     const [id, more] = selectedParts(st);
     const part = more ? undefined : st.doc.parts.find((p) => p.id === id);
     if (!part || e.ctrlKey || e.metaKey) return false;
-    if (e.key === " " && part.type === "button") st.setPressed(part.id, down);
+    if (e.key === " " && part.type === "button") hold(e, part.id);
     else if (e.key === " " && part.type === "switch") {
-      if (down && !e.repeat) st.setProp(part.id, "pos", Number(part.props.pos) === 1 ? 0 : 1);
-    } else if (part.type === "keypad" && KEYPAD_KEYS.test(e.key)) st.setPressed(`${part.id}:${e.key.toUpperCase()}`, down);
+      if (!e.repeat) st.setProp(part.id, "pos", Number(part.props.pos) === 1 ? 0 : 1);
+    } else if (part.type === "keypad" && KEYPAD_KEYS.test(e.key)) hold(e, `${part.id}:${e.key.toUpperCase()}`);
     else return false;
     return true;
   };
   const onKeyDown = (e: React.KeyboardEvent) => {
     if (e.target !== wrap.current) return;
-    if (pressKey(e, true)) {
+    if (pressKey(e)) {
       e.preventDefault();
       e.stopPropagation();
       return;
@@ -447,8 +470,11 @@ export default function Canvas() {
       aria-label="Circuit workbench"
       aria-describedby="bench-keys"
       onKeyDown={onKeyDown}
-      onKeyUp={(e) => pressKey(e, false)}
-      onBlur={() => useStore.getState().pressed.size && useStore.getState().set({ pressed: new Set() })}
+      onKeyUp={letGo}
+      onBlur={() => {
+        heldKeys.current.clear();
+        if (useStore.getState().pressed.size) useStore.getState().set({ pressed: new Set() });
+      }}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}

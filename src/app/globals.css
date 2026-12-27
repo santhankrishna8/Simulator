@@ -497,7 +497,7 @@ input[type="range"] { width: 100%; accent-color: var(--accent); height: 28px; ma
 .zoom button:hover { background: var(--sunk); }
 .zoom .zoom-fit { width: auto; padding: 0 12px; font-size: 13.5px; font-weight: 500; }
 
-.toast-wrap { position: absolute; left: 0; right: 0; bottom: 18px; display: grid; justify-items: center; pointer-events: none; z-index: 4; }
+.toast-wrap { position: absolute; left: 0; right: 0; bottom: 18px; display: grid; justify-items: center; pointer-events: none; z-index: 60; }
 .toast {
   background: var(--ink);
   color: #fff;

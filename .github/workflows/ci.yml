@@ -44,7 +44,7 @@ jobs:
       - run: npm run lint
       # The compiler tests skip themselves without a toolchain, so make sure it is really there.
       - name: Unit, circuit and compiler tests
-        run: test -n "$(ls -A /opt/arduino)" && npm test
+        run: test -f /opt/arduino/build/core.a && npm test
       - run: npm run build
 
       - run: npx playwright install --with-deps chromium

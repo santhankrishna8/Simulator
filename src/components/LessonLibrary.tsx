@@ -13,10 +13,11 @@ function Card({ lesson }: { lesson: Lesson }) {
   const done = useStore((s) => s.lessonDone[lesson.id] ?? NONE);
   const cur = useStore((s) => s.lesson);
   const start = useStore((s) => s.startLesson);
+  const close = useStore((s) => s.openLibrary);
   const finished = done.length >= lesson.steps.length;
-  const active = cur?.id === lesson.id;
+  const active = cur?.id === lesson.id && cur.step < lesson.steps.length;
   const nextStep = Math.min(lesson.steps.length - 1, Math.max(0, ...done.map((d) => d + 1)));
-  const resume = active ? cur!.step : done.length && !finished ? nextStep : 0;
+  const resume = done.length && !finished ? nextStep : 0;
   return (
     <li className="lib-card">
       <div className="lib-meta">
@@ -30,8 +31,8 @@ function Card({ lesson }: { lesson: Lesson }) {
         <div className="lib-progress" role="img" aria-label={`${done.length} of ${lesson.steps.length} steps done`}>
           {lesson.steps.map((_, i) => <i key={i} className={done.includes(i) ? "is-done" : ""} />)}
         </div>
-        <button type="button" className="btn is-primary" onClick={() => start(lesson.id, resume)}>
-          {finished ? "Do it again" : done.length || active ? "Continue" : "Start"}
+        <button type="button" className="btn is-primary" onClick={() => (active ? close(false) : start(lesson.id, resume))}>
+          {active || (done.length && !finished) ? "Continue" : finished ? "Do it again" : "Start"}
         </button>
       </div>
     </li>
