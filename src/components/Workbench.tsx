@@ -13,6 +13,7 @@ import BuildGuide from "./BuildGuide";
 import Projects from "./Projects";
 import LessonLibrary from "./LessonLibrary";
 import ShareDialogs, { useShareLinks } from "./ShareDialogs";
+import SpeedControl, { Clock } from "./SpeedControl";
 import Tutor from "./Tutor";
 import Welcome from "./Welcome";
 import { GraphicsDefs } from "./PartGraphics";
@@ -93,20 +94,6 @@ function useShortcuts() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
-}
-
-function Clock() {
-  const t = useStore((s) => s.snapshot?.time ?? 0);
-  const speed = useStore((s) => s.speed);
-  const running = useStore((s) => s.running);
-  const m = Math.floor(t / 60);
-  const s = (t % 60).toFixed(1).padStart(4, "0");
-  return (
-    <span className="clock" aria-label="Simulated time">
-      {running && speed < 0.9 && <em title="Your device cannot keep up, so simulated time runs slower than real time.">{Math.round(speed * 100)}% speed</em>}
-      {String(m).padStart(2, "0")}:{s}
-    </span>
-  );
 }
 
 function Toast() {
@@ -246,6 +233,7 @@ export default function Workbench() {
       <main className="stage">
         <div className="stage-canvas">
           <Canvas />
+          <SpeedControl />
           <Toast />
           <Tutor />
         </div>

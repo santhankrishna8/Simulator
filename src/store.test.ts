@@ -170,6 +170,26 @@ describe("buzzer, boards and groups", () => {
     expect(buzz).toHaveBeenLastCalledWith(false);
   });
 
+  it("is silent in slow motion and when stepping, and steps only while paused", async () => {
+    const s = await open();
+    const frame = { snapshot: { time: 0, parts: { b: { v: 5, i: 0.02, p: 0, sounding: true } }, warnings: [], wires: {} }, serial: "" } as never;
+    s.get().stepOnce();
+    expect(sent.at(-1)).toEqual({ t: "step", seconds: 0.001 });
+    s.get().applyFrame(frame);
+    expect(buzz).toHaveBeenLastCalledWith(false);
+    s.get().setRunning(true);
+    const before = sent.length;
+    s.get().stepOnce();
+    expect(sent).toHaveLength(before);
+    s.get().applyFrame(frame);
+    expect(buzz).toHaveBeenLastCalledWith(true);
+    s.get().setPace(0.1);
+    expect(sent.at(-1)).toEqual({ t: "pace", pace: 0.1 });
+    expect(buzz).toHaveBeenLastCalledWith(false);
+    s.get().applyFrame(frame);
+    expect(buzz).toHaveBeenLastCalledWith(false);
+  });
+
   it("allows one Arduino, also when pasting", async () => {
     const s = await open();
     s.get().loadExample(ex("blink"));
