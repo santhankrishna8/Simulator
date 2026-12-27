@@ -373,6 +373,13 @@ export function solve(nodeCount: number, elems: Elem[], state: SolveState, dt: n
   return v;
 }
 
+/** Current into each terminal of an "X" element, as last solved. */
+export function activeCurrents(e: Extract<Elem, { k: "X" }>, mem: Float64Array): Float64Array {
+  const t = e.n.length, i = new Float64Array(t);
+  e.m.eval(mem.subarray(0, t), mem.subarray(t), i, new Float64Array(t * t));
+  return i;
+}
+
 /** Current through an element, flowing from `a` to `b` inside the element. */
 export function currentOf(e: Elem, idx: number, v: Float64Array, state: SolveState, dt: number, vcPrev: number): number {
   if (e.k === "X") return 0; // it has no single current; the part's own code reads what it needs

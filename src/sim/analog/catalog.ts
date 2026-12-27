@@ -57,4 +57,23 @@ export const ANALOG_DEFS: PartDef[] = [
       limits: "Up to 55 V, and 16 V between gate and source. It carries 47 A on a heatsink, but standing free it can only shed about 2 W. \"Logic-level\" matters: the similar IRFZ44N is not fully on at 5 V. The time and charge it takes to switch, well under a millionth of a second, are too quick to simulate here.",
     },
   },
+  {
+    type: "regulator",
+    name: "5 V regulator",
+    category: "Power",
+    blurb: "7805, makes 5 V from 7 to 35 V",
+    pins: [
+      { id: "in", x: 0, y: 0, label: "Input (7 to 35 V)" },
+      { id: "gnd", x: 1, y: 0, label: "Ground" },
+      { id: "out", x: 2, y: 0, label: "Output (5 V)" },
+    ],
+    box: { x: -1.2, y: -8, w: 4.4, h: 8.4 },
+    defaults: { sink: "no" },
+    props: [{ key: "sink", label: "Heatsink", kind: "choice", options: [{ value: "no", label: "None" }, { value: "yes", label: "Small clip-on" }] }],
+    learn: {
+      what: "It takes a higher, changing voltage and gives a steady 5 V. It does so by turning the difference into heat: from 9 V at 0.5 A it wastes (9 − 5) × 0.5 = 2 W.",
+      wiring: "With the writing toward you the legs are input, ground, output. Feed the input from 7 V or more. Put a capacitor between input and ground and another between output and ground, close to the legs.",
+      limits: "The input must stay about 2 V above the output, and never above 35 V. It gives up to 1.5 A if kept cool; standing free it can shed about 2 W. It limits its own current, and switches off at 150 °C. A real one may oscillate without its capacitors, which this simulator does not show.",
+    },
+  },
 ];

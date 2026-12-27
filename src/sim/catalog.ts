@@ -40,7 +40,8 @@ export type PartType =
   | "meter"
   | "zener"
   | "inductor"
-  | "nmos";
+  | "nmos"
+  | "regulator";
 
 export interface PinDef {
   id: string;

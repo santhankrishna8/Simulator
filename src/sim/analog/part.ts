@@ -29,6 +29,8 @@ export interface Probe {
   v(pin: string): number;
   /** Current through one of its elements, from `a` to `b`. */
   i(tag: string): number;
+  /** Current into one terminal of an "X" element, counted from 0. */
+  flow(tag: string, terminal: number): number;
   /** Whether anything in the circuit sets this pin's voltage. */
   driven(pin: string): boolean;
   /** Voltage at each terminal of an "X" element, then its model's memory. */

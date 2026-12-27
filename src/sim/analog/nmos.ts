@@ -35,7 +35,7 @@ class Nmos extends AnalogPart {
 
   step(p: Probe) {
     const i = p.i("rd"), vds = p.v("d") - p.v("s"), vgs = p.v("g") - p.v("s");
-    this.note(p.dt, { i, watts: vds * i, vds });
+    this.note(p.dt, { i, watts: vds * i, on: vgs > VTH ? 1 : 0 });
     this.chip.step(vds * i, TO220_BARE, p.dt);
     this.overGate = Math.abs(vgs) > 16 ? this.overGate + p.dt : 0;
     if (this.overGate > 0.002) return "gate";
@@ -55,7 +55,8 @@ class Nmos extends AnalogPart {
     const vds = p.v("d") - p.v("s"), vgs = p.v("g") - p.v("s");
     const i = this.mean("i"), watts = Math.max(0, this.mean("watts"));
     const settles = Thermal.settles(watts, TO220_BARE);
-    const state = burned ? "Destroyed" : i < -0.001 ? "Conducting backwards" : vgs < VTH - 0.3 ? "Off" : vds < 0.2 || vds < (vgs - VTH) / 4 ? "Fully on" : "Partly on";
+    const on = this.mean("on");
+    const state = burned ? "Destroyed" : on > 0.02 && on < 0.98 ? `Switching, on ${Math.round(on * 100)} % of the time` : i < -0.001 ? "Conducting backwards" : vgs < VTH - 0.3 ? "Off" : vds < 0.2 || vds < (vgs - VTH) / 4 ? "Fully on" : "Partly on";
     const live = {
       v: vds, i, p: watts, burned: !!burned,
       extra: {

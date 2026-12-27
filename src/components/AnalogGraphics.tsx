@@ -58,12 +58,14 @@ function Inductor({ part, live }: GProps) {
 }
 
 /** A TO-220 package: metal tab with its hole, black body, three legs. */
-function To220({ live, name, legs, hotAt }: { live?: PartLive; name: string; legs: string[]; hotAt: number }) {
+function To220({ live, name, legs, hotAt, sink }: { live?: PartLive; name: string; legs: string[]; hotAt: number; sink?: boolean }) {
   const burned = live?.burned;
   const hot = !burned && (live?.p ?? 0) > hotAt;
   return (
     <g>
       {[0, 10, 20].map((x) => <Lead key={x} d={`M${x} 0 V-18`} />)}
+      {sink && [-14, -7, 0, 7, 14, 21, 28].map((x) => <rect key={x} x={x} y={-79} width={4.5} height={34} rx={1} fill="#3a3f44" />)}
+      {sink && <rect x={-14} y={-60} width={46.5} height={12} fill="#2c3034" />}
       <path d="M-10 -40 V-76 a2 2 0 0 1 2 -2 H28 a2 2 0 0 1 2 2 V-40 Z" fill="url(#g-metal)" />
       <circle cx={10} cy={-67} r={6} fill="#5d646a" />
       <circle cx={10} cy={-67} r={4.8} fill="var(--mat)" opacity={0.85} />
@@ -84,6 +86,7 @@ export function AnalogGraphic({ part, live }: GProps) {
     case "zener": return <Zener part={part} live={live} />;
     case "inductor": return <Inductor part={part} live={live} />;
     case "nmos": return <To220 live={live} name="IRLZ44N" legs={["G", "D", "S"]} hotAt={2} />;
+    case "regulator": return <To220 live={live} name="L7805CV" legs={["IN", "GND", "OUT"]} hotAt={part.props.sink === "yes" ? 4 : 1.6} sink={part.props.sink === "yes"} />;
     default: return null;
   }
 }

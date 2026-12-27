@@ -8,6 +8,7 @@ export const ANALOG_REAL: Partial<Record<PartType, (p: Part) => { name: string; 
   zener: (p) => ({ name: `${zenerSpec(p.props.volts).name} zener diode, ${zenerSpec(p.props.volts).v} V, 1 W`, note: "the stripe marks the cathode, which faces the positive side" }),
   inductor: (p) => ({ name: `${formatSI(Number(p.props.henries), "H")} radial inductor (choke)`, note: `rated for ${formatSI(inductorSpec(p.props.henries).amps, "A")} or more; about ${formatSI(inductorSpec(p.props.henries).ohms, "Ω")} of wire` }),
   nmos: () => ({ name: "IRLZ44N logic-level N-channel MOSFET", note: "TO-220 package; with the writing toward you the legs are gate, drain, source. The metal tab is joined to the drain" }),
+  regulator: (p) => ({ name: `7805 voltage regulator (L7805CV)${p.props.sink === "yes" ? " with a clip-on TO-220 heatsink" : ""}`, note: "TO-220 package; with the writing toward you the legs are input, ground, output" }),
 };
 
 /** Sense checks for whatever of them is on the bench. */
@@ -19,5 +20,7 @@ export function analogChecks(has: (t: PartType) => boolean): string[] {
     out.push("Join the ground of the MOSFET's supply to the Arduino's ground, or the gate voltage means nothing. Check it is a logic-level type: IRLZ44N, not IRFZ44N.");
     if ((has("motor") || has("relay") || has("inductor")) && !has("diode")) out.push("Add a diode across the motor or coil that the MOSFET switches, stripe toward the positive side.");
   }
+  if (has("regulator")) out.push("Check the regulator's legs twice: input, ground, output. Backwards, it is destroyed at once. It gets hot in use, so do not touch its metal tab.");
+  if (has("regulator") && !has("capacitor")) out.push("Give the regulator a capacitor of 330 nF or more from input to ground, and 100 nF or more from output to ground.");
   return out;
 }
