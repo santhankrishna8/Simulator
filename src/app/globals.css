@@ -820,3 +820,34 @@ input[type="range"] { width: 100%; accent-color: var(--accent); height: 28px; ma
   .topbar .btn.is-ghost, .run .btn:not(.run-btn) { padding: 0 6px; }
   .run .run-btn { padding: 0 10px; }
 }
+
+/* ---------- schematic ---------- */
+
+.schematic-btn { color: var(--ink-2); }
+.modal.schematic { width: min(1180px, 100%); height: min(860px, calc(100dvh - 32px)); max-height: none; }
+.schematic-stage { position: relative; flex: 1; min-height: 0; background: #fff; }
+.schematic-stage > svg { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; }
+.schematic-stage > svg:active { cursor: grabbing; }
+.schematic-item { cursor: pointer; }
+.schematic-item:focus { outline: none; }
+.schematic-volts { font-weight: 600; pointer-events: none; }
+.schematic-foot { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 12px 24px; border-top: 1px solid var(--line); color: var(--ink-2); font-size: 14.5px; font-variant-numeric: tabular-nums; }
+.schematic-foot > p { min-width: 0; }
+.schematic-foot > .row { flex: none; }
+.schematic-empty { padding: 24px; }
+.schematic-still { display: block; width: 100%; max-height: 460px; margin: 8px auto 0; }
+@media (max-width: 900px) {
+  /* The top bar is full: here the schematic opens from Share. */
+  .schematic-btn { display: none; }
+  .modal.schematic { height: calc(100dvh - 32px); }
+  .modal.schematic > header { flex-direction: row; padding: 14px 16px 10px; }
+  .modal.schematic > header p { font-size: 13.5px; }
+  .schematic-foot { flex-direction: column; align-items: stretch; gap: 10px; padding: 10px 16px 14px; }
+  .schematic-foot > p { min-height: 3em; }
+}
+@media (max-width: 1100px) and (min-width: 901px) {
+  .schematic-btn .label { display: none; }
+}
+@media print {
+  .schematic-still { max-height: 420px; }
+}
