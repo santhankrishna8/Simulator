@@ -9,6 +9,7 @@ export const ANALOG_REAL: Partial<Record<PartType, (p: Part) => { name: string; 
   inductor: (p) => ({ name: `${formatSI(Number(p.props.henries), "H")} radial inductor (choke)`, note: `rated for ${formatSI(inductorSpec(p.props.henries).amps, "A")} or more; about ${formatSI(inductorSpec(p.props.henries).ohms, "Ω")} of wire` }),
   nmos: () => ({ name: "IRLZ44N logic-level N-channel MOSFET", note: "TO-220 package; with the writing toward you the legs are gate, drain, source. The metal tab is joined to the drain" }),
   regulator: (p) => ({ name: `7805 voltage regulator (L7805CV)${p.props.sink === "yes" ? " with a clip-on TO-220 heatsink" : ""}`, note: "TO-220 package; with the writing toward you the legs are input, ground, output" }),
+  opamp: () => ({ name: "MCP6002 dual op-amp", note: "8-pin DIP (MCP6002-I/P); the notch marks the end with pins 1 and 8. An LM358 has the same pins, but its output stops about 1.5 V below the supply" }),
 };
 
 /** Sense checks for whatever of them is on the bench. */
@@ -22,5 +23,6 @@ export function analogChecks(has: (t: PartType) => boolean): string[] {
   }
   if (has("regulator")) out.push("Check the regulator's legs twice: input, ground, output. Backwards, it is destroyed at once. It gets hot in use, so do not touch its metal tab.");
   if (has("regulator") && !has("capacitor")) out.push("Give the regulator a capacitor of 330 nF or more from input to ground, and 100 nF or more from output to ground.");
+  if (has("opamp")) out.push("Never give the op-amp more than 6 V. Place a 100 nF capacitor between its VDD and VSS pins, close to the chip.");
   return out;
 }

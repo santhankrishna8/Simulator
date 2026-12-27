@@ -5,6 +5,7 @@ import { Drive } from "./driven";
 import { inductor } from "./inductor";
 import type { AnalogKind, AnalogNet, AnalogPart, Kick, Probe, Report } from "./part";
 import { nmos } from "./nmos";
+import { opamp } from "./opamp";
 import { regulator } from "./regulator";
 import { zener } from "./zener";
 
@@ -13,7 +14,7 @@ import { zener } from "./zener";
  * own currents and temperatures, and explains its own faults. The engine only passes them along.
  */
 
-const KINDS: Partial<Record<PartType, AnalogKind>> = { zener, inductor, nmos, regulator };
+const KINDS: Partial<Record<PartType, AnalogKind>> = { zener, inductor, nmos, regulator, opamp };
 
 export const isAnalog = (type: PartType) => Object.hasOwn(KINDS, type);
 
@@ -123,6 +124,7 @@ export class AnalogBench {
         return x?.e.k === "X" ? activeCurrents(x.e, state.mem[x.idx]!)[terminal] : 0;
       },
       driven: (pin) => this.drive(c).driven(net.pins.get(pin)!),
+      wired: (pin) => this.drive(c).wired(net.pins.get(pin)!, net.part.id),
       mem: (tag) => state.mem[net.el.get(tag)?.idx ?? -1] ?? NOTHING,
     };
   }

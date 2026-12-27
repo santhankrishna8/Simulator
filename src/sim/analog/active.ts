@@ -78,3 +78,89 @@ export function regulatorModel(volts: number): ActiveModel {
     },
   };
 }
+
+/** Names for an op-amp model's memory, after its five terminal voltages. */
+export const OPAMP = { inside: 0, stage: 1, output: 2, moves: 3, came: 4, gain: 5, on: 6, limit: 7 } as const;
+
+/**
+ * One rail-to-rail op-amp of an MCP6002. Terminals: IN+, IN−, output, VDD, VSS.
+ *
+ * Inside, the difference between the inputs is integrated (1 MHz gain-bandwidth), so within a step
+ * the output moves by 2π × 1 MHz × the step × that difference, and settles exactly. It then passes
+ * 50 Ω and a current limit. Each stage is a few straight lines, and the solver moves between them:
+ * for the voltage, following the inputs or resting at a rail; for the current, free or limited.
+ */
+export function opampModel(): ActiveModel {
+  const M = OPAMP, FOLLOW = 0, TOP = 1, BOTTOM = -1;
+  const OHMS = 50;
+  const wantOf = (v: Float64Array, mem: Float64Array) => mem[M.inside] + mem[M.gain] * (v[0] - v[1]);
+  const targetOf = (v: Float64Array, mem: Float64Array) =>
+    v[4] + (mem[M.stage] === TOP ? v[3] - v[4] : mem[M.stage] === BOTTOM ? 0 : wantOf(v, mem));
+  return {
+    sense: [0, 1],
+    memory: 8,
+    begin(mem, dt) {
+      mem[M.gain] = 2 * Math.PI * 1e6 * dt;
+      mem[M.moves] = 0;
+      mem[M.came] = 0;
+    },
+    settle(v, mem) {
+      if (!mem[M.on] || mem[M.moves] > 20) return false;
+      const was = mem[M.stage], want = wantOf(v, mem);
+      let now = want >= v[3] - v[4] ? TOP : want <= 0 ? BOTTOM : FOLLOW;
+      if (was === FOLLOW) {
+        // Leaving a rail only to be sent straight back means the feedback is positive: the output
+        // is on its way to the other rail.
+        if (now !== FOLLOW && now === mem[M.came]) now = -now;
+      } else {
+        // Never straight from rail to rail: with feedback the answer may lie in between.
+        if (now !== was) now = FOLLOW;
+        mem[M.came] = was;
+      }
+      mem[M.stage] = now;
+      const free = (targetOf(v, mem) - v[2]) / OHMS, held = mem[M.output];
+      let side = free > mem[M.limit] ? 1 : free < -mem[M.limit] ? -1 : 0;
+      // Likewise the current: a changed voltage, or a limit left behind, is tried unlimited first.
+      if (now !== was || side * held < 0) side = 0;
+      const moved = now !== was || side !== held;
+      mem[M.output] = side;
+      if (moved) mem[M.moves]++;
+      return moved;
+    },
+    eval(v, mem, i, g) {
+      i.fill(0);
+      g.fill(0);
+      if (!mem[M.on]) {
+        g[2 * 5 + 2] = 1e-9;
+        g[2 * 5 + 4] = -1e-9;
+        i[2] = 1e-9 * (v[2] - v[4]);
+        i[4] = -i[2];
+        g[4 * 5 + 2] = -1e-9;
+        g[4 * 5 + 4] = 1e-9;
+        return;
+      }
+      const side = mem[M.output], free = side === 0;
+      const out = free ? (targetOf(v, mem) - v[2]) / OHMS : side * mem[M.limit];
+      // What it gives comes from VDD; what it takes in goes to VSS.
+      const rail = out > 0 ? 3 : 4;
+      i[2] = -out;
+      i[rail] = out;
+      if (!free) return;
+      const y = 1 / OHMS, k = mem[M.stage] === FOLLOW ? mem[M.gain] * y : 0;
+      const slope = [k, -k, -y, mem[M.stage] === TOP ? y : 0, mem[M.stage] === TOP ? 0 : y];
+      for (let u = 0; u < 5; u++) {
+        g[2 * 5 + u] = -slope[u];
+        g[rail * 5 + u] = slope[u];
+      }
+    },
+    end(v, mem) {
+      const supply = v[3] - v[4];
+      if (mem[M.on]) mem[M.inside] = Math.min(Math.max(mem[M.stage] === FOLLOW ? wantOf(v, mem) : mem[M.stage] === TOP ? supply : 0, 0), Math.max(0, supply));
+      else mem[M.inside] = 0;
+      if (supply < 1.6) mem[M.stage] = mem[M.output] = 0;
+      mem[M.on] = supply >= 1.8 || (mem[M.on] && supply >= 1.6) ? 1 : 0;
+      // 6 mA at 1.8 V and 23 mA at 5.5 V, as the datasheet has it.
+      mem[M.limit] = 0.006 + 0.0046 * Math.max(0, supply - 1.8);
+    },
+  };
+}

@@ -33,6 +33,8 @@ export interface Probe {
   flow(tag: string, terminal: number): number;
   /** Whether anything in the circuit sets this pin's voltage. */
   driven(pin: string): boolean;
+  /** Whether anything else is connected to this pin at all. */
+  wired(pin: string): boolean;
   /** Voltage at each terminal of an "X" element, then its model's memory. */
   mem(tag: string): Float64Array;
   part: Part;

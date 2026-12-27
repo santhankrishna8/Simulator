@@ -73,10 +73,32 @@ function To220({ live, name, legs, hotAt, sink }: { live?: PartLive; name: strin
       <rect x={-10} y={-54} width={40} height={36} rx={1.5} fill="url(#g-shade-h)" opacity={0.5} />
       <text x={10} y={-36} fontSize={7} textAnchor="middle" fill="#d3d8dc" fontFamily={MONO}>{name}</text>
       {legs.map((t, i) => (
-        <text key={t} x={i * 10} y={-21} fontSize={4.6} textAnchor="middle" fill="#9aa1a7" fontFamily={MONO}>{t}</text>
+        <text key={t} x={i * 10} y={-21} fontSize={3.8} textAnchor="middle" fill="#9aa1a7" fontFamily={MONO}>{t}</text>
       ))}
       {hot && <rect x={-10} y={-54} width={40} height={36} rx={1.5} fill="#ff5a1f" opacity={0.4} className="pulse" />}
       {burned && <path d="M0 -52 l4 7 l-4 5 l7 4 M22 -50 l-3 7 l3 4" stroke="#8a8f94" strokeWidth={0.9} fill="none" />}
+    </g>
+  );
+}
+
+/** A plastic chip across the breadboard's gap, with `half` pins on each side. */
+function Dip({ half, name, live, under }: { half: number; name: string; live?: PartLive; under?: string }) {
+  const w = (half - 1) * 10 + 12, burned = live?.burned;
+  return (
+    <g>
+      {Array.from({ length: half }, (_, i) => (
+        <g key={i}>
+          <rect x={i * 10 - 1.5} y={-31} width={3} height={7} fill="url(#g-metal-h)" />
+          <rect x={i * 10 - 1.5} y={-6} width={3} height={7} fill="url(#g-metal-h)" />
+        </g>
+      ))}
+      <rect x={-6} y={-26} width={w} height={22} rx={1.5} fill={burned ? "#3d3630" : "#232528"} />
+      <rect x={-6} y={-26} width={w} height={22} rx={1.5} fill="url(#g-shade-v)" opacity={0.3} />
+      <path d="M-6 -18.5 A3.5 3.5 0 0 1 -6 -11.5" fill="#0d0e0f" />
+      <circle cx={0} cy={-8.5} r={1.3} fill="#5a5f64" />
+      <text x={w / 2 - 5} y={under ? -15 : -12.6} fontSize={half > 4 ? 8 : 6} fill="#c9ced2" textAnchor="middle" fontFamily={MONO}>{name}</text>
+      {under && <text x={w / 2 - 5} y={-8} fontSize={4.6} fill="#9aa1a7" textAnchor="middle" fontFamily={MONO}>{under}</text>}
+      {burned && <path d={`M${w / 2 - 12} -25 l4 6 l-3 4 l6 5`} stroke="#9a8f85" strokeWidth={0.9} fill="none" />}
     </g>
   );
 }
@@ -87,6 +109,7 @@ export function AnalogGraphic({ part, live }: GProps) {
     case "inductor": return <Inductor part={part} live={live} />;
     case "nmos": return <To220 live={live} name="IRLZ44N" legs={["G", "D", "S"]} hotAt={2} />;
     case "regulator": return <To220 live={live} name="L7805CV" legs={["IN", "GND", "OUT"]} hotAt={part.props.sink === "yes" ? 4 : 1.6} sink={part.props.sink === "yes"} />;
+    case "opamp": return <Dip half={4} name="MCP6002" live={live} />;
     default: return null;
   }
 }

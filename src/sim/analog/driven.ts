@@ -18,11 +18,16 @@ export class Drive {
     for (const e of elems) {
       if (e.k === "X") e.n.forEach((n) => put(n, e));
       else if (e.k === "Q") [e.c, e.b, e.e].forEach((n) => put(n, e));
-      else if (e.k !== "C") {
+      else {
         put(e.a, e);
         put(e.b, e);
       }
     }
+  }
+
+  /** Whether a node has anything on it besides one part's own elements. */
+  wired(node: number, part: string): boolean {
+    return (this.at.get(node) ?? []).some((e) => e.k === "W" || e.part !== part);
   }
 
   driven(node: number): boolean {

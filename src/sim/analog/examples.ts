@@ -88,7 +88,7 @@ export const ANALOG_EXAMPLES: Example[] = [
     doc: {
       parts: [
         board(), p("bat", "battery9v", -10, 18),
-        p("c1", "capacitor", 4, 13, { farads: 1e-5 }), p("u1", "regulator", 9, 13), p("c2", "capacitor", 15, 13, { farads: 1e-5 }),
+        p("c1", "capacitor", 4, 13, { farads: 1e-5 }), p("u1", "regulator", 9, 13, { sink: "no" }), p("c2", "capacitor", 15, 13, { farads: 1e-5 }),
         p("r1", "resistor", 15, 12, { ohms: 220 }), p("led1", "led", 19, 11, { color: "green" }),
         p("m1", "meter", 36, 22, { mode: "V" }),
       ],
@@ -99,6 +99,30 @@ export const ANALOG_EXAMPLES: Example[] = [
         w(hole(11, 14), hole(15, 14), YELLOW), w(hole(16, 15), hole(16, 18), BLACK),
         w(hole(20, 15), hole(20, 18), BLACK),
         w(pin("m1", "v"), hole(15, 15), GREEN), w(pin("m1", "com"), hole(29, 18), BLACK),
+      ],
+    },
+  },
+  {
+    id: "opamp",
+    title: "Light switch with an op-amp",
+    summary: "The op-amp compares a light sensor with a knob, and lights the LED when it gets darker than you set.",
+    doc: {
+      parts: [
+        board(), p("bat", "batteryAA4", -16, 18), p("u1", "opamp", 10, 11),
+        p("r1", "resistor", 6, 13, { ohms: 330 }), p("led1", "led", 6, 12, { color: "white" }),
+        p("ldr1", "ldr", 17, 12, { t: 0.3 }), p("r2", "resistor", 18, 13, { ohms: 10000 }),
+        p("pot1", "pot", 25, 12, { ohms: 10000, t: 0.5 }),
+      ],
+      wires: [
+        ...power(),
+        w(hole(2, 17), hole(2, 1), RED), w(hole(3, 18), hole(3, 2), BLACK), // both supplies to the top rails too
+        w(hole(10, 5), hole(10, 1), RED), w(hole(13, 15), hole(13, 18), BLACK),
+        w(hole(11, 7), hole(12, 7), GREEN), w(hole(13, 5), hole(13, 2), BLACK), // the spare amplifier, kept quiet
+        w(hole(7, 15), hole(7, 18), BLACK),
+        w(hole(17, 15), hole(17, 17), RED), w(hole(22, 15), hole(22, 18), BLACK),
+        w(hole(11, 14), hole(18, 14), BLUE),
+        w(hole(25, 15), hole(25, 17), RED), w(hole(27, 15), hole(27, 18), BLACK),
+        w(hole(12, 15), hole(26, 15), YELLOW),
       ],
     },
   },

@@ -76,4 +76,28 @@ export const ANALOG_DEFS: PartDef[] = [
       limits: "The input must stay about 2 V above the output, and never above 35 V. It gives up to 1.5 A if kept cool; standing free it can shed about 2 W. It limits its own current, and switches off at 150 °C. A real one may oscillate without its capacitors, which this simulator does not show.",
     },
   },
+  {
+    type: "opamp",
+    name: "Op-amp",
+    category: "Basics",
+    blurb: "MCP6002, two amplifiers in one chip",
+    pins: [
+      { id: "outa", x: 0, y: 0, label: "OUT A" },
+      { id: "inan", x: 1, y: 0, label: "IN A−" },
+      { id: "inap", x: 2, y: 0, label: "IN A+" },
+      { id: "vss", x: 3, y: 0, label: "VSS (ground)" },
+      { id: "vdd", x: 0, y: -3, label: "VDD (1.8 to 6 V)" },
+      { id: "outb", x: 1, y: -3, label: "OUT B" },
+      { id: "inbn", x: 2, y: -3, label: "IN B−" },
+      { id: "inbp", x: 3, y: -3, label: "IN B+" },
+    ],
+    box: { x: -0.7, y: -3.5, w: 4.4, h: 4 },
+    defaults: {},
+    props: [],
+    learn: {
+      what: "It compares its two inputs and pushes its output up if IN+ is higher, down if IN− is higher, with enormous gain. Alone it is a comparator: fully high or fully low. Feed the output back to IN− and it settles where both inputs are equal, which makes exact amplifiers.",
+      wiring: "Place it across the centre gap, notch to the left. VDD to 5 V and VSS to ground. Follower: join OUT to IN−, signal to IN+; the output copies the signal and can drive more. Amplifier: a resistor from OUT to IN− and one from IN− to ground multiply the signal by 1 + the first ÷ the second. Of an amplifier you do not use, join OUT to IN− and IN+ to ground.",
+      limits: "The supply is 1.8 to 6 V; a 9 V battery destroys it. The outputs reach both rails but give only about 20 mA. Its speed (1 MHz gain-bandwidth) is simulated in steps of 0.2 ms, so signals above about 1 kHz look jagged. Its input error of up to 4.5 mV and electrical noise are left out.",
+    },
+  },
 ];

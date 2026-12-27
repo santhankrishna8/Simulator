@@ -41,7 +41,8 @@ export type PartType =
   | "zener"
   | "inductor"
   | "nmos"
-  | "regulator";
+  | "regulator"
+  | "opamp";
 
 export interface PinDef {
   id: string;
