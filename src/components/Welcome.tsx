@@ -68,7 +68,7 @@ export default function Welcome() {
             }}
           >
             <b>Choose a lesson</b>
-            <span>Fourteen lessons, from a first LED to an OLED screen.</span>
+            <span>Twenty-two lessons, from a first LED to an OLED screen.</span>
           </button>
           <button type="button" className="link" onClick={close}>Just let me explore</button>
         </div>

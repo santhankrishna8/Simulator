@@ -47,8 +47,8 @@
 .editor .cm-search .cm-button { background: var(--surface); border: 1px solid var(--line-strong); border-radius: 6px; height: 30px; padding: 0 9px; margin: 2px 4px 2px 0; font-size: 13px; }
 .editor .cm-search label { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; margin-right: 8px; }
 .editor .cm-search button[name="close"] { width: 28px; height: 28px; font-size: 18px; }
-.editor .cm-searchMatch { background: #fbe7a8; }
-.editor .cm-searchMatch-selected { background: #f3c95c; }
+.editor .cm-searchMatch { background: color-mix(in srgb, #e0a92e 38%, transparent); }
+.editor .cm-searchMatch-selected { background: color-mix(in srgb, #e0a92e 65%, transparent); }
 
 .plotter-legend { align-items: center; }
 .plotter-tools { margin-left: auto; display: flex; gap: 6px; }

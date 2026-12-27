@@ -606,7 +606,10 @@ export const useStore = create<State>((set, get) => {
     const lesson = cur && lessonById(cur.id);
     if (!cur || !lesson || cur.step >= lesson.steps.length) return;
     const state = solutionChain(lesson)[cur.step + 1];
+    const had = get().doc.parts.length;
     get().commit(structuredClone(state.doc), state.code);
+    // New parts may land outside the view.
+    if (get().doc.parts.length !== had) set({ fitTick: get().fitTick + 1 });
     get().evaluateLesson();
   },
 

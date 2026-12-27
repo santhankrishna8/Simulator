@@ -17,7 +17,7 @@ export { expect };
 export const loadExample = async (page: Page, name: string) => {
   await page.locator(".canvas").focus();
   await page.keyboard.press("Escape"); // nothing selected: the inspector lists the examples
-  await page.locator(".inspector").getByRole("button", { name }).first().click();
+  await page.locator(".inspector").getByRole("button", { name: new RegExp(`^${name}\\b`) }).first().click(); // "Blink", not "Blinker"
   await expect(page.locator(".project-btn")).toContainText(name);
 };
 export const run = (page: Page) => page.locator(".run-btn").click();

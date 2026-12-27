@@ -76,7 +76,7 @@ const cached = (page: Page) => page.evaluate(async () => {
   for (const k of await caches.keys()) out[k] = (await (await caches.open(k)).keys()).map((r) => new URL(r.url).pathname);
   return out;
 });
-const time = (page: Page) => page.locator(".clock").textContent();
+const time = (page: Page) => page.locator(".clock:visible").textContent();
 
 for (const way of ["the network is off", "the site cannot be reached"] as const) {
   test(`a bench opens and runs an example when ${way}`, async ({ bench, site, context }) => {
