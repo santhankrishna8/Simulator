@@ -25,7 +25,7 @@ const features = [
   },
   {
     title: "Parts and instruments",
-    body: "Resistors, LEDs, an RGB LED, a 7-segment display, buttons, a potentiometer, a light sensor, a temperature sensor (TMP36), a transistor, a relay, a motor, a servo, an ultrasonic sensor, a humidity sensor, a keypad, a shift register, a real-time clock, an addressable light strip, a 16×2 LCD and a 128×64 OLED. Measure with a multimeter, an oscilloscope, a serial monitor and a plotter.",
+    body: "Resistors, LEDs, an RGB LED, a 7-segment display, buttons, a potentiometer, a light sensor, a temperature sensor (TMP36), a transistor, a relay, a motor, a servo, an ultrasonic sensor, a humidity sensor, a keypad, a shift register, a real-time clock, a stepper motor, a joystick, an accelerometer, op-amps, a 555 timer, logic gates, LED strips and matrices, a 16×2 LCD and a 128×64 OLED. Measure with a multimeter, an oscilloscope, a serial monitor and a plotter.",
   },
 ];
 
@@ -55,7 +55,7 @@ const audiences = [
   },
   {
     title: "Professionals",
-    body: "Check an idea quickly, measure it with real instruments and share it as a link.",
+    body: "Check an idea quickly, see its schematic, measure it with real instruments and share it as a link.",
   },
 ];
 

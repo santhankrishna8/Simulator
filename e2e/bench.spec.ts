@@ -127,3 +127,17 @@ test("the keypad works with the mouse and with typed keys", async ({ bench }) =>
   }
   await expect(serial(bench)).toContainText("Unlocked");
 });
+
+test("the buttons in the top bar never cover each other", async ({ bench }) => {
+  await run(bench); // brings out Reset
+  await expect(bench.getByRole("button", { name: "Reset", exact: true })).toBeVisible();
+  for (let width = 1700; width >= 360; width -= 40) {
+    await bench.setViewportSize({ width, height: 800 });
+    const clash = await bench.evaluate(() => {
+      const all = [...document.querySelectorAll<HTMLElement>(".topbar :is(button, a, .clock)")].filter((e) => e.offsetParent)
+        .map((e) => ({ name: e.ariaLabel ?? e.innerText, r: e.getBoundingClientRect() }));
+      return all.flatMap((a, i) => all.slice(i + 1).filter((b) => Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left) > 1).map((b) => `${a.name} and ${b.name}`));
+    });
+    expect(clash, `${width} px wide`).toEqual([]);
+  }
+});

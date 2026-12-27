@@ -47,6 +47,32 @@ Each runs the real Arduino library, unchanged, with the timing the real part nee
 - **74HC595 shift register**, which can be chained, and warns above its 70 mA limit.
 - **DS3231 real-time clock** on the I²C bus, set to your computer's time or never set.
 
+**Motors, displays and sensors**
+
+- **Stepper motor** with its driver board, and an **L293D** driver that runs a DC motor both ways. Wrong wiring and too much speed make the stepper stall, as on a real one.
+- **8×8 LED matrix** (MAX7219), driven by hardware SPI or `shiftOut()`, and a **ten-LED bar graph**.
+- **Joystick**, **rotary encoder**, **PIR motion sensor**, **MPU-6050 accelerometer and gyroscope** and **soil moisture sensor**. All work with the mouse, the keyboard and by touch. Two I²C devices on one address clash as on a real bus, and the warning gives the fix.
+
+**Analog and logic**
+
+- **Zener diode, inductor, logic-level MOSFET, 7805 regulator, dual op-amp (MCP6002), 555 timer and 74HC logic gates** (NAND, AND, OR, XOR), each with an example and its own ways to fail, from an overheated regulator to a gate left floating.
+
+**Schematic**
+
+- **Your circuit drawn with standard symbols**, laid out automatically. Tap a part or wire to highlight it, watch live voltages, and save it as PNG or SVG. Share can also save a picture of the bench, and the build guide prints the schematic.
+
+**Code editor and time**
+
+- The editor **suggests and explains** Arduino code, **points out common mistakes** before you compile, finds and replaces, tidies up, and opens and saves `.ino` files.
+- **Slow motion** down to 1/100, or one millisecond at a time while paused.
+- Serial output with timestamps, and plotted numbers saved as CSV.
+
+**Challenges, dark mode and offline**
+
+- **Fifteen open-ended challenges** with hints and a model answer, checked against the live circuit, so any design that works passes.
+- **Light and dark themes**, following your device unless you choose.
+- After one visit the bench **works offline**, examples included. Compiling a changed sketch and the tutor need a connection.
+
 **Projects and editing**
 
 - **Projects**: as many benches as you like, saved in the browser as you work. Opening an example, a lesson or a shared link starts a new project, so it never replaces your work.
@@ -56,13 +82,13 @@ Each runs the real Arduino library, unchanged, with the timing the real part nee
 
 **Phase 4: guided lessons**
 
-- **Seventeen lessons** in two tracks. Circuits: light an LED, voltage and the multimeter, control it with a button, capacitors and time, switch a load with a transistor, measure temperature with a sensor. Arduino: blink, read a button, read a knob, move a servo, write to an LCD, measure distance with sound, see a signal with the oscilloscope, find devices on the I²C bus, draw on an OLED, mix colours with an RGB LED, count on a 7-segment display. Each is a short series of steps.
+- **Twenty-two lessons** in two tracks. Circuits: light an LED, voltage and the multimeter, control it with a button, capacitors and time, switch a load with a transistor, measure temperature with a sensor. Arduino: blink, read a button, read a knob, move a servo, write to an LCD, measure distance with sound, see a signal with the oscilloscope, find devices on the I²C bus, draw on an OLED, mix colours with an RGB LED, count on a 7-segment display, read a DHT11 and check its checksum, light a strip by position, scan a keypad, drive eight LEDs from three pins, keep time with a DS3231. Each is a short series of steps.
 - **Goals are checked against what you actually built.** "The resistor sits between the + rail and the LED's anode" is verified from your wiring, "the LED blinked" from the live simulation, and "your sketch calls `digitalWrite`" from the editor. Steps tick off as you go and the lesson moves on when you choose.
 - **Hints, "show me" and explanations.** Every step has a hint, a "Show me" that builds the answer (undoable, and it asks twice), and an explanation of what just happened using your circuit's real numbers.
 - **Parts light up** in the drawer when a step asks for them. Progress is saved in the browser.
 - Every step of every lesson is tested: its model solution must pass all its goals when played the way a learner would, and a step must not already be complete when you arrive. Wrong answers (an LED with no resistor, a button wired around the resistor) are tested to be rejected.
 
-Lessons live in `src/lessons/`. To add one, write a `Lesson` in `src/lessons/content/`: the steps, their goals, and a model solution for each step. The tests then check it automatically.
+Lessons live in `src/lessons/`. To add one, write a `Lesson` in `src/lessons/content/`: the steps, their goals, and a model solution for each step. The tests then check it automatically. Challenges live in `src/challenges/`; after changing their sketches, run `node compile-service/build-prebuilt.mjs` with the Arduino toolchain installed.
 
 **Website pages**
 
@@ -131,6 +157,11 @@ The last one drives the built app in a real browser (`npx playwright install chr
 | `src/tutor/` | What the tutor is told about the bench, and its rules |
 | `src/app/api/tutor/` | The tutor route: validates, calls OpenAI, streams the answer |
 | `src/lessons/` | Lesson content, goal checks, and how steps are evaluated |
+| `src/challenges/` | Challenges, their checks and model answers |
+| `src/schematic/` | Schematic layout, wire routing and drawing |
+| `src/sketch/` | Editor suggestions, sketch checks and tidying |
+| `src/offline/` | The service worker behind offline use |
+| `src/sim/analog/` | Zener, inductor, MOSFET, regulator, op-amp, 555 and logic gates |
 | `compile-service/` | Turns sketches into hex files (runs in Docker, not on Vercel) |
 | `src/app/api/compile/` | Validates requests and forwards them to the compile service |
 | `src/sim/catalog.ts` | Part definitions, pins and learning text |
@@ -152,5 +183,7 @@ The app deploys to Vercel as-is. Add `COMPILE_SERVICE_URL` and `COMPILE_SERVICE_
 - A bench runs one Arduino. EEPROM contents last until the page is reloaded or a different project is opened.
 - The DS3231's alarms and square-wave output are not simulated.
 - Projects live in one browser. Clearing its site data deletes them, so download a project file for anything that matters.
+- Op-amp signals above about 1 kHz look coarse, logic gates react within 0.2 ms, and the 555 is accurate to about 10 kHz.
+- Encoder contacts do not bounce, and the MPU-6050 has no interrupt pin, FIFO or motion processor. Each part's "limits" text in the inspector says what is simplified.
 - A relay coil that loses its current path is treated as a destructive voltage spike: the exact voltage is not computed.
-- Libraries available to sketches: Wire, SPI, EEPROM, SoftwareSerial, Servo, LiquidCrystal, Keypad, RTClib, and Adafruit GFX, SSD1306, NeoPixel, DHT and BusIO. The I²C devices are the OLED and the clock; SPI compiles but no SPI devices exist yet. The I²C lines are not visible on the oscilloscope.
+- Libraries available to sketches: Wire, SPI, EEPROM, SoftwareSerial, Servo, Stepper, LiquidCrystal, Keypad, RTClib, and Adafruit GFX, SSD1306, NeoPixel, DHT and BusIO. The I²C devices are the OLED, the clock and the accelerometer. Hardware SPI (pins 11 to 13) reaches the LED matrix but not the 74HC595, which needs `shiftOut()`. The I²C lines are not visible on the oscilloscope.

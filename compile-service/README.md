@@ -39,4 +39,6 @@ Sketches are untrusted input, and a C compiler will happily read files if asked.
 - When the service is started as root, as in the Dockerfile, every compiler process runs as `nobody` (`COMPILER_UID`, default 65534), so it cannot read the service's token or environment. On a host that forbids root, set `USER ubuntu` in the Dockerfile; the other layers still apply.
 - Source size, log size and compile time (25 seconds) are capped, and at most two compiles run at once.
 
+Each compiler process may use at most 1 GB of memory and write files of at most 32 MB, and is stopped after 25 seconds, together with anything it started.
+
 The container is still the outer boundary: give it no other secrets and no access to your other services. The app's `/api/compile` also limits each visitor to 60 uploads in 10 minutes.
