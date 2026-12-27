@@ -2,7 +2,7 @@ import { createServer, type IncomingMessage, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-interface Seen { auth?: string; body: { model: string; stream: boolean; max_tokens: number; messages: { role: string; content: string }[] } }
+interface Seen { auth?: string; body: { model: string; stream: boolean; max_tokens?: number; max_completion_tokens?: number; temperature?: number; messages: { role: string; content: string }[] } }
 
 /** A stand-in for OpenAI's streaming chat endpoint. */
 async function fakeOpenAI(reply: (req: IncomingMessage, res: import("node:http").ServerResponse) => void) {
@@ -149,5 +149,44 @@ describe("tutor route", () => {
     const { POST, GET } = await load({ OPENAI_API_KEY: "short" });
     expect((await ask(POST, { question: "hi" })).status).toBe(503);
     expect(await (await GET()).json()).toEqual({ configured: false });
+  });
+
+  it("ends the answer when events arrive one at a time, including ones with no text", async () => {
+    const events = [
+      `data: ${JSON.stringify({ choices: [{ delta: { role: "assistant", content: "" } }] })}\n\n`,
+      ": keep-alive\n\n", ": keep-alive\n\n", sse("Hel"), sse("lo"),
+      `data: ${JSON.stringify({ choices: [{ delta: {}, finish_reason: "stop" }] })}\n\n`, "data: [DONE]\n\n",
+    ];
+    upstream = await fakeOpenAI(async (_req, res) => {
+      res.writeHead(200, { "content-type": "text/event-stream" });
+      for (const e of events) {
+        res.write(e);
+        await new Promise((r) => setTimeout(r, 15));
+      }
+      res.end();
+    });
+    const { POST } = await load({ OPENAI_API_KEY: KEY, OPENAI_BASE_URL: upstream.url });
+    const res = await ask(POST, { question: "hi" }, "9.1.1.1");
+    expect(await res.text()).toBe("Hello");
+  }, 3000);
+
+  it("speaks to reasoning models in the terms they accept", async () => {
+    upstream = await fakeOpenAI((_req, res) => res.end(sse("ok")));
+    const { POST } = await load({ OPENAI_API_KEY: KEY, OPENAI_MODEL: "gpt-5-mini", OPENAI_BASE_URL: upstream.url });
+    await (await ask(POST, { question: "hi" }, "9.1.1.2")).text();
+    expect(upstream.seen[0].body.max_completion_tokens).toBeGreaterThan(700);
+    expect(upstream.seen[0].body).not.toHaveProperty("temperature");
+    expect(upstream.seen[0].body).not.toHaveProperty("max_tokens");
+  });
+
+  it("tries the other terms once when a model refuses the first", async () => {
+    let n = 0;
+    upstream = await fakeOpenAI((_req, res) => {
+      if (n++ === 0) res.writeHead(400);
+      res.end(n === 1 ? "{}" : sse("ok"));
+    });
+    const { POST } = await load({ OPENAI_API_KEY: KEY, OPENAI_MODEL: "custom", OPENAI_BASE_URL: upstream.url });
+    expect(await (await ask(POST, { question: "hi" }, "9.1.1.3")).text()).toBe("ok");
+    expect(upstream.seen).toHaveLength(2);
   });
 });

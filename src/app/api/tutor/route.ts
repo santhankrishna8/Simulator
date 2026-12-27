@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { env } from "@/env";
+import { makeLimiter } from "../limit";
 import { benchMessage, SYSTEM_PROMPT } from "@/tutor/prompt";
 
 export const maxDuration = 60;
@@ -17,24 +18,15 @@ const body = z.object({
 const json = (data: unknown, status = 200) => Response.json(data, { status, headers: { "cache-control": "no-store" } });
 const fail = (status: number, kind: string, message: string) => json({ error: { kind, message } }, status);
 
-/* ---------- a small per-visitor limit ---------- */
-// Serverless instances do not share memory, so this only slows a single busy visitor; the
-// real spending cap is the one you set on the key in the OpenAI dashboard.
-const WINDOW_MS = 10 * 60_000;
-const MAX_PER_WINDOW = 20;
-const hits = new Map<string, number[]>();
+// The real spending cap is the one you set on the key in the OpenAI dashboard.
+const limited = makeLimiter(20, 10 * 60_000);
 
-function limited(ip: string, now = Date.now()): boolean {
-  const recent = (hits.get(ip) ?? []).filter((t) => now - t < WINDOW_MS);
-  if (recent.length >= MAX_PER_WINDOW) {
-    hits.set(ip, recent);
-    return true;
-  }
-  recent.push(now);
-  hits.set(ip, recent);
-  if (hits.size > 5000) for (const [k, v] of hits) if (!v.some((t) => now - t < WINDOW_MS)) hits.delete(k);
-  return false;
-}
+/**
+ * Reasoning models renamed the length limit, count their hidden thinking against it, and refuse a
+ * temperature. Which kind a model is can only be guessed from its name, so a refusal tries the other.
+ */
+const isReasoning = (model: string) => /^(?:o\d|gpt-[5-9])/.test(model);
+const tuning = (reasoning: boolean) => (reasoning ? { max_completion_tokens: 3000 } : { max_tokens: 700, temperature: 0.4 });
 
 /** Whether the tutor is set up, so the page can say so before anyone types a question. */
 export async function GET() {
@@ -58,8 +50,7 @@ export async function POST(request: Request) {
   }
   if (!cfg.OPENAI_API_KEY) return fail(503, "unconfigured", "The tutor is not switched on yet: no OpenAI key has been added.");
 
-  const ip = (request.headers.get("x-forwarded-for") ?? "local").split(",")[0].trim();
-  if (limited(ip)) return fail(429, "busy", "That is a lot of questions in a short time. Try again in a few minutes.");
+  if (limited(request)) return fail(429, "busy", "That is a lot of questions in a short time. Try again in a few minutes.");
 
   const { question, history, bench } = parsed.data;
   const messages = [
@@ -69,14 +60,23 @@ export async function POST(request: Request) {
     { role: "user", content: question },
   ];
 
+  const { OPENAI_API_KEY: key, OPENAI_MODEL: model } = cfg;
+  const url = `${cfg.OPENAI_BASE_URL.replace(/\/$/, "")}/chat/completions`;
+  const signal = AbortSignal.any([request.signal, AbortSignal.timeout(55_000)]);
+  const call = (reasoning: boolean) =>
+    fetch(url, {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: `Bearer ${key}` },
+      body: JSON.stringify({ model, messages, stream: true, ...tuning(reasoning) }),
+      signal,
+    });
   let upstream: Response;
   try {
-    upstream = await fetch(`${cfg.OPENAI_BASE_URL.replace(/\/$/, "")}/chat/completions`, {
-      method: "POST",
-      headers: { "content-type": "application/json", authorization: `Bearer ${cfg.OPENAI_API_KEY}` },
-      body: JSON.stringify({ model: cfg.OPENAI_MODEL, messages, stream: true, max_tokens: 700, temperature: 0.4 }),
-      signal: AbortSignal.any([request.signal, AbortSignal.timeout(55_000)]),
-    });
+    upstream = await call(isReasoning(model));
+    if (upstream.status === 400) {
+      await upstream.body?.cancel();
+      upstream = await call(!isReasoning(model));
+    }
   } catch {
     return fail(502, "unavailable", "Could not reach the tutor's service. Try again in a moment.");
   }
@@ -93,26 +93,40 @@ export async function POST(request: Request) {
   const encoder = new TextEncoder();
   let buffer = "";
   const stream = new ReadableStream<Uint8Array>({
+    // A pull that adds nothing is never followed by another, so keep reading until there is text
+    // to pass on or the answer has ended. Many events carry no text at all.
     async pull(controller) {
       try {
-        const { done, value } = await reader.read();
-        if (done) {
-          controller.close();
-          return;
-        }
-        buffer += decoder.decode(value, { stream: true });
-        const lines = buffer.split("\n");
-        buffer = lines.pop() ?? "";
-        for (const raw of lines) {
-          const line = raw.trim();
-          if (!line.startsWith("data:")) continue;
-          const data = line.slice(5).trim();
-          if (data === "[DONE]") continue;
-          try {
-            const text = JSON.parse(data)?.choices?.[0]?.delta?.content;
-            if (typeof text === "string" && text) controller.enqueue(encoder.encode(text));
-          } catch {
-            /* a partial or non-JSON line: skip it */
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) {
+            controller.close();
+            return;
+          }
+          buffer += decoder.decode(value, { stream: true });
+          const lines = buffer.split("\n");
+          buffer = lines.pop() ?? "";
+          let text = "";
+          for (const raw of lines) {
+            const line = raw.trim();
+            if (!line.startsWith("data:")) continue;
+            const data = line.slice(5).trim();
+            if (data === "[DONE]") {
+              if (text) controller.enqueue(encoder.encode(text));
+              controller.close();
+              void reader.cancel().catch(() => {});
+              return;
+            }
+            try {
+              const piece = JSON.parse(data)?.choices?.[0]?.delta?.content;
+              if (typeof piece === "string") text += piece;
+            } catch {
+              /* not JSON: skip it */
+            }
+          }
+          if (text) {
+            controller.enqueue(encoder.encode(text));
+            return;
           }
         }
       } catch {

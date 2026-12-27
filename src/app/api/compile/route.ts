@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { env } from "@/env";
+import { makeLimiter } from "../limit";
 
 export const maxDuration = 30;
 
@@ -17,6 +18,9 @@ const upstream = z.union([
   z.object({ ok: z.literal(true), hex: z.string(), flash: z.number(), ram: z.number(), flashMax: z.number(), ramMax: z.number() }),
   z.object({ ok: z.literal(false), diagnostics: z.array(diagnostic) }),
 ]);
+
+// Generous for a person pressing Upload, slow for a script hammering the compiler.
+const limited = makeLimiter(60, 10 * 60_000);
 
 const json = (data: unknown, status = 200) => Response.json(data, { status, headers: { "cache-control": "no-store" } });
 
@@ -55,6 +59,8 @@ export async function POST(request: Request) {
   if (!cfg.COMPILE_SERVICE_URL) {
     return json({ ok: false, kind: "unconfigured", message: "No compile service is connected, so only the built-in examples can run." }, 503);
   }
+
+  if (limited(request)) return json({ ok: false, kind: "busy", message: "That is a lot of uploads in a short time. Try again in a few minutes." }, 429);
 
   try {
     const res = await fetch(new URL("/compile", cfg.COMPILE_SERVICE_URL), {
