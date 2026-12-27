@@ -1,5 +1,6 @@
 import type { Example } from "../examples";
 import type { Part, Wire } from "../model";
+import { SKETCHES } from "../sketches.mjs";
 
 const RED = "#d63a2f", BLACK = "#1d1f22", YELLOW = "#e8b10e", GREEN = "#2f9e44", BLUE = "#2f6fd6";
 
@@ -54,6 +55,29 @@ export const ANALOG_EXAMPLES: Example[] = [
         w(pin("scope1", "ch1"), hole(17, 14), YELLOW),
         w(pin("scope1", "ch2"), hole(5, 14), BLUE),
         w(pin("scope1", "gnd"), hole(29, 18), BLACK),
+      ],
+    },
+  },
+  {
+    id: "mosfet",
+    title: "Motor speed with a MOSFET",
+    summary: "The knob sets a PWM signal, and a MOSFET passes it on to a motor with its own batteries.",
+    sketch: SKETCHES.mosfet,
+    doc: {
+      parts: [
+        board(), p("uno", "uno", -33, 0, { power: "usb" }), p("bat", "batteryAA4", 48, 46), p("mot", "motor", 38, 14),
+        p("pot1", "pot", 21, 7, { ohms: 10000, t: 0.4 }),
+        p("q1", "nmos", 14, 13), p("rg", "resistor", 10, 12, { ohms: 220 }), p("rpd", "resistor", 14, 15, { ohms: 10000 }),
+        p("d1", "diode", 15, 11),
+      ],
+      wires: [
+        w(pin("uno", "gnd2"), hole(1, 18), BLACK),
+        w(pin("uno", "5v"), hole(1, 1), RED), w(pin("uno", "gnd1"), hole(1, 2), BLACK),
+        w(hole(21, 5), hole(21, 1), RED), w(hole(23, 5), hole(23, 2), BLACK), w(pin("uno", "a0"), hole(22, 8), BLUE),
+        w(pin("uno", "d9"), hole(10, 14), YELLOW),
+        w(hole(16, 14), hole(16, 18), BLACK), w(hole(18, 14), hole(17, 18), BLACK),
+        w(pin("bat", "pos"), hole(29, 17), RED), w(pin("bat", "neg"), hole(29, 18), BLACK),
+        w(hole(19, 13), hole(19, 17), RED), w(pin("mot", "pos"), hole(19, 14), RED), w(pin("mot", "neg"), hole(15, 14), GREEN),
       ],
     },
   },

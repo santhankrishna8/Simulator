@@ -38,4 +38,23 @@ export const ANALOG_DEFS: PartDef[] = [
       limits: "A choke this size carries about 1.5 A at 100 µH, down to 60 mA at 100 mH, whose thin wire has 90 Ω of its own. Time moves here in steps of 0.2 ms, so faster changes, and ringing with small capacitors, are smoothed away. The loss of inductance above the rated current is warned about but not simulated.",
     },
   },
+  {
+    type: "nmos",
+    name: "N-channel MOSFET",
+    category: "Basics",
+    blurb: "IRLZ44N, a voltage-controlled switch",
+    pins: [
+      { id: "g", x: 0, y: 0, label: "Gate" },
+      { id: "d", x: 1, y: 0, label: "Drain" },
+      { id: "s", x: 2, y: 0, label: "Source" },
+    ],
+    box: { x: -1.2, y: -8, w: 4.4, h: 8.4 },
+    defaults: {},
+    props: [],
+    learn: {
+      what: "A switch for big loads that is opened by voltage, not current. With 5 V on its gate it joins drain to source with only about 0.025 Ω, so an Uno pin can run a motor, a pump or a long light strip through it.",
+      wiring: "With the writing toward you the legs are gate, drain, source. The load goes between the positive supply and the drain; the source goes to ground, which must be shared with the Arduino. Drive the gate through about 220 Ω, and add 10 kΩ from gate to source so that it stays off while nothing drives it. Put a diode across motors and coils, stripe toward positive.",
+      limits: "Up to 55 V, and 16 V between gate and source. It carries 47 A on a heatsink, but standing free it can only shed about 2 W. \"Logic-level\" matters: the similar IRFZ44N is not fully on at 5 V. The time and charge it takes to switch, well under a millionth of a second, are too quick to simulate here.",
+    },
+  },
 ];

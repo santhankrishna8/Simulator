@@ -57,10 +57,33 @@ function Inductor({ part, live }: GProps) {
   );
 }
 
+/** A TO-220 package: metal tab with its hole, black body, three legs. */
+function To220({ live, name, legs, hotAt }: { live?: PartLive; name: string; legs: string[]; hotAt: number }) {
+  const burned = live?.burned;
+  const hot = !burned && (live?.p ?? 0) > hotAt;
+  return (
+    <g>
+      {[0, 10, 20].map((x) => <Lead key={x} d={`M${x} 0 V-18`} />)}
+      <path d="M-10 -40 V-76 a2 2 0 0 1 2 -2 H28 a2 2 0 0 1 2 2 V-40 Z" fill="url(#g-metal)" />
+      <circle cx={10} cy={-67} r={6} fill="#5d646a" />
+      <circle cx={10} cy={-67} r={4.8} fill="var(--mat)" opacity={0.85} />
+      <rect x={-10} y={-54} width={40} height={36} rx={1.5} fill={burned ? "#39332e" : "#1f2123"} />
+      <rect x={-10} y={-54} width={40} height={36} rx={1.5} fill="url(#g-shade-h)" opacity={0.5} />
+      <text x={10} y={-36} fontSize={7} textAnchor="middle" fill="#d3d8dc" fontFamily={MONO}>{name}</text>
+      {legs.map((t, i) => (
+        <text key={t} x={i * 10} y={-21} fontSize={4.6} textAnchor="middle" fill="#9aa1a7" fontFamily={MONO}>{t}</text>
+      ))}
+      {hot && <rect x={-10} y={-54} width={40} height={36} rx={1.5} fill="#ff5a1f" opacity={0.4} className="pulse" />}
+      {burned && <path d="M0 -52 l4 7 l-4 5 l7 4 M22 -50 l-3 7 l3 4" stroke="#8a8f94" strokeWidth={0.9} fill="none" />}
+    </g>
+  );
+}
+
 export function AnalogGraphic({ part, live }: GProps) {
   switch (part.type) {
     case "zener": return <Zener part={part} live={live} />;
     case "inductor": return <Inductor part={part} live={live} />;
+    case "nmos": return <To220 live={live} name="IRLZ44N" legs={["G", "D", "S"]} hotAt={2} />;
     default: return null;
   }
 }

@@ -39,7 +39,8 @@ export type PartType =
   | "motor"
   | "meter"
   | "zener"
-  | "inductor";
+  | "inductor"
+  | "nmos";
 
 export interface PinDef {
   id: string;

@@ -1,8 +1,10 @@
 import { CATALOG, type PartType } from "../catalog";
 import type { Part } from "../model";
 import { currentOf, type Elem, type SolveState } from "../solver";
+import { Drive } from "./driven";
 import { inductor } from "./inductor";
 import type { AnalogKind, AnalogNet, AnalogPart, Kick, Probe, Report } from "./part";
+import { nmos } from "./nmos";
 import { zener } from "./zener";
 
 /**
@@ -10,7 +12,7 @@ import { zener } from "./zener";
  * own currents and temperatures, and explains its own faults. The engine only passes them along.
  */
 
-const KINDS: Partial<Record<PartType, AnalogKind>> = { zener, inductor };
+const KINDS: Partial<Record<PartType, AnalogKind>> = { zener, inductor, nmos };
 
 export const isAnalog = (type: PartType) => Object.hasOwn(KINDS, type);
 
@@ -47,6 +49,7 @@ export class AnalogBench {
   private parts = new Map<string, { type: PartType; it: AnalogPart }>();
   /** State of diodes, coils, capacitors and active parts, by "part:tag", from one frame to the next. */
   private kept = new Map<string, number | Float64Array>();
+  private driveOf?: { c: AnalogCircuit; d: Drive };
   private why = new Map<string, string>();
 
   clear() {
@@ -100,7 +103,13 @@ export class AnalogBench {
     });
   }
 
-  private probe(net: AnalogNet, v: Float64Array, state: SolveState, dt: number, time: number): Probe {
+  /** Worked out at most once a frame, and only if a part asks. */
+  private drive(c: AnalogCircuit): Drive {
+    if (this.driveOf?.c !== c) this.driveOf = { c, d: new Drive(c.elems) };
+    return this.driveOf.d;
+  }
+
+  private probe(c: AnalogCircuit, net: AnalogNet, v: Float64Array, state: SolveState, dt: number, time: number): Probe {
     return {
       dt, time, part: net.part,
       v: (pin) => v[net.pins.get(pin)!] ?? 0,
@@ -108,6 +117,7 @@ export class AnalogBench {
         const x = net.el.get(tag);
         return x ? currentOf(x.e, x.idx, v, state, dt, 0) : 0;
       },
+      driven: (pin) => this.drive(c).driven(net.pins.get(pin)!),
       mem: (tag) => state.mem[net.el.get(tag)?.idx ?? -1] ?? NOTHING,
     };
   }
@@ -131,7 +141,7 @@ export class AnalogBench {
     for (const net of c.analog) {
       const id = net.part.id;
       if (burned.has(id)) continue;
-      const it = this.parts.get(id)!.it, probe = this.probe(net, v, state, dt, time);
+      const it = this.parts.get(id)!.it, probe = this.probe(c, net, v, state, dt, time);
       let why = it.step(probe);
       if (it.kicked) for (const k of kicks) why ??= it.kicked(probe, k);
       if (!why) continue;
@@ -144,7 +154,7 @@ export class AnalogBench {
 
   report(c: AnalogCircuit, id: string, v: Float64Array, state: SolveState, dt: number, time: number): Report {
     const net = c.analog.find((a) => a.part.id === id)!;
-    return this.parts.get(id)!.it.report(this.probe(net, v, state, dt, time), this.why.get(id));
+    return this.parts.get(id)!.it.report(this.probe(c, net, v, state, dt, time), this.why.get(id));
   }
 }
 
