@@ -408,5 +408,15 @@ function deviceExamples(): Example[] {
     [w(pin("rtc", "gnd"), U("gnd2"), BLACK), w(pin("rtc", "vcc"), U("5v"), RED), w(pin("rtc", "sda"), U("a4"), GREEN2), w(pin("rtc", "scl"), U("a5"), YELLOW)],
   );
 
-  return [rgb, sevenseg, servo, servoKnob, ultrasonic, lcdhello, pwmscope, plotter, i2cscan, oledhello, weather, rainbow, codelock, shiftcount, clock];
+  const joystick = make(
+    "joystick", "Joystick",
+    "Drag the stick to move two analog readings. Hold it still, or tap it, to push its switch.",
+    [uno(-30, 2), p("joy", "joystick", 8, 10)],
+    [
+      w(pin("joy", "gnd"), U("gnd2"), BLACK), w(pin("joy", "vcc"), U("5v"), RED),
+      w(pin("joy", "vrx"), U("a0"), BLUE), w(pin("joy", "vry"), U("a1"), GREEN2), w(pin("joy", "sw"), U("d2"), YELLOW),
+    ],
+  );
+
+  return [rgb, sevenseg, servo, servoKnob, ultrasonic, lcdhello, pwmscope, plotter, i2cscan, oledhello, weather, rainbow, codelock, shiftcount, clock, joystick];
 }

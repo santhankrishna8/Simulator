@@ -69,6 +69,7 @@ const REAL: Partial<Record<PartType, (p: Part) => { name: string; note?: string 
   shiftreg: () => ({ name: "74HC595 shift register", note: "16-pin DIP; the notch marks the end with pins 1 and 16" }),
   rtc: () => ({ name: "DS3231 real-time clock module", note: "with a CR2032 cell (see the check below if yours has a charging circuit)" }),
   scope: () => ({ name: "Oscilloscope", note: "a bench instrument for checking signals, not a part of the circuit" }),
+  joystick: () => ({ name: "Analog joystick module (KY-023)", note: "5 pins: GND, +5V, VRx, VRy, SW; female-to-male jumper wires suit its header" }),
 };
 
 function partName(p: Part): { name: string; note?: string } {
@@ -138,6 +139,7 @@ export function buildGuide(doc: Doc): Guide {
   if (has("neopixel")) checks.push("Put a 330 Ω resistor in the light strip's data wire and a 1000 µF capacitor across its 5 V and GND. At full white it needs its own 5 V supply: join that supply's ground to the Arduino's ground.");
   if (has("shiftreg")) checks.push("Place a 100 nF capacitor between the shift register's VCC and GND pins, close to the chip.");
   if (has("rtc")) checks.push("Many clock modules (marked ZS-042) try to charge their coin cell, which is unsafe with an ordinary CR2032. Use a rechargeable LIR2032, or remove the module's charging diode or resistor.");
+  if (has("joystick")) checks.push("Hold the joystick with its pins on the left, or left, right, up and down will be swapped around.");
   if (parts.some((p) => p.type in BATTERIES)) checks.push("Connect the battery last, after you have checked everything else. Never join the two battery leads directly: that is a short circuit and the battery will get hot.");
   if (onBoard && doc.wires.some((w) => onBoard(w.a) && onBoard(w.b))) checks.push("Press each wire and part firmly into its hole. A loose lead is the most common reason a circuit does not work.");
   checks.push("Before you power it on, compare every wire with this list, one at a time, and tick it off.");

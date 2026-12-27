@@ -8,6 +8,7 @@ import { OLED_H, OLED_W, pixel } from "@/sim/ssd1306";
 import type { Part } from "@/sim/model";
 import { KEYPAD } from "@/sim/pins";
 import { useStore } from "@/store";
+import { JoystickGfx } from "./InputGraphics";
 
 /** SVG units per grid unit (0.1 inch). */
 export const U = 10;
@@ -118,7 +119,7 @@ export const Breadboard = memo(function Breadboard() {
 
 /* ---------- Leads and helpers ---------- */
 
-function Lead({ d }: { d: string }) {
+export function Lead({ d }: { d: string }) {
   return (
     <>
       <path d={d} fill="none" stroke={LEAD_DARK} strokeWidth={1.7} strokeLinecap="round" />
@@ -1129,7 +1130,7 @@ function RtcGfx() {
 
 /* ---------- Dispatcher ---------- */
 
-interface GProps {
+export interface GProps {
   part: Part;
   live?: PartLive;
 }
@@ -1168,5 +1169,6 @@ export function PartGraphic({ part, live }: GProps) {
     case "buzzer": return <Buzzer part={part} live={live} />;
     case "motor": return <Motor part={part} live={live} />;
     case "meter": return <Meter part={part} live={live} />;
+    case "joystick": return <JoystickGfx part={part} />;
   }
 }

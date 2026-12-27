@@ -607,4 +607,40 @@ void loop() {
   delay(1000);
 }
 `,
+
+  joystick: `// Joystick: two analog readings say how far the stick is tilted.
+// Pushing the stick down closes a switch.
+
+const int X_PIN = A0;
+const int Y_PIN = A1;
+const int SW_PIN = 2;
+
+void setup() {
+  Serial.begin(9600);
+  pinMode(SW_PIN, INPUT_PULLUP);    // HIGH until the switch joins the pin to GND
+  pinMode(LED_BUILTIN, OUTPUT);
+}
+
+void loop() {
+  int x = analogRead(X_PIN);        // 0 = left, 1023 = right
+  int y = analogRead(Y_PIN);        // 0 = up, 1023 = down
+  bool pushed = digitalRead(SW_PIN) == LOW;
+
+  Serial.print("x ");
+  Serial.print(x);
+  Serial.print("  y ");
+  Serial.print(y);
+
+  // Leave a gap around the middle (512), since a real stick never rests exactly there.
+  if (x < 400) Serial.print("  left");
+  if (x > 624) Serial.print("  right");
+  if (y < 400) Serial.print("  up");
+  if (y > 624) Serial.print("  down");
+  if (pushed) Serial.print("  pushed");
+  Serial.println();
+
+  digitalWrite(LED_BUILTIN, pushed);
+  delay(200);
+}
+`,
 };

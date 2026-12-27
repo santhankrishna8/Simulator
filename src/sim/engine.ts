@@ -2,6 +2,7 @@ import { BATTERIES, HOLE_BY_ID, formatSI } from "./catalog";
 import {
   Device, Dht11, HcSr04, I2cDevice, Keypad, Lcd1602, NeoPixel, Oled, Rtc, Servo, ShiftReg, type DeviceCtx, type DeviceLive,
 } from "./devices";
+import { Joystick } from "./inputs";
 import type { I2cSlave } from "./i2c";
 import { CPU_HZ, Mcu, UNO_PIN_IDS, makeEeprom, parseHex, type PinMode } from "./mcu";
 import { compile, type Compiled, type Doc, type PinRef, type Runtime, type UnoHandle } from "./model";
@@ -108,6 +109,7 @@ const DEVICE_INFO: Record<string, { name: string; volts: string; make: new (ctx:
   shiftreg: { name: "Shift register", volts: "2 to 6", make: ShiftReg },
   rtc: { name: "Clock module", volts: "2.3 to 5.5", make: Rtc },
   keypad: { name: "Keypad", volts: "no", make: Keypad },
+  joystick: { name: "Joystick", volts: "3.3 to 5", make: Joystick },
 };
 
 const OFF = 1e9; // ohms: an unpowered or high-impedance pin
@@ -358,6 +360,7 @@ export class Engine {
         this.devKinds.set(id, part.type);
       }
       this.devices.get(part.id)!.props = part.props;
+      this.devices.get(part.id)!.pushed = pressed.has(part.id);
     }
     for (const id of [...this.devices.keys()]) {
       if (live.has(id)) continue;
@@ -922,6 +925,7 @@ export class Engine {
         case "neopixel":
         case "shiftreg":
         case "rtc":
+        case "joystick":
         case "oled": {
           const dev = this.devices.get(id);
           const sup = DEVICE_SUPPLY[part.type];
@@ -965,6 +969,15 @@ export class Engine {
                 fix: "In setup(), call lcd.begin(16, 2) with the pins used in LiquidCrystal lcd(rs, e, d4, d5, d6, d7).",
               });
             }
+          } else {
+            const problem = dev?.problem({
+              v: (pin) => nv(id, pin) - nv(id, sup.gnd),
+              mode: (pin) => {
+                const unoPin = this.bindings.get(`${id}.${pin}`);
+                return unoPin === undefined ? undefined : this.lastModes[unoPin];
+              },
+            });
+            if (problem) warnings.push({ id: `problem-${id}`, part: id, ...problem });
           }
           break;
         }

@@ -35,7 +35,8 @@ export type PartType =
   | "ldr"
   | "buzzer"
   | "motor"
-  | "meter";
+  | "meter"
+  | "joystick";
 
 export interface PinDef {
   id: string;
@@ -851,6 +852,30 @@ const defs: PartDef[] = [
       wiring:
         "Voltage: touch the probes across a part, in parallel. Current: break the circuit and put the meter in the gap, in series.",
       limits: "In current mode the meter is nearly a plain wire. Putting it across a battery is a short circuit.",
+    },
+  },
+  {
+    type: "joystick",
+    name: "Joystick",
+    category: "Input",
+    blurb: "KY-023, two axes and a push switch",
+    pins: [
+      { id: "gnd", x: 0, y: 0, label: "GND" },
+      { id: "vcc", x: 0, y: 1, label: "+5V" },
+      { id: "vrx", x: 0, y: 2, label: "VRx (left to right)" },
+      { id: "vry", x: 0, y: 3, label: "VRy (up to down)" },
+      { id: "sw", x: 0, y: 4, label: "SW (push switch)" },
+    ],
+    box: { x: -0.6, y: -3.4, w: 15, h: 10.8 },
+    defaults: { x: 0, y: 0 },
+    props: [
+      { key: "x", label: "Left and right", kind: "range", min: -100, max: 100, step: 1, unit: "%", live: true, lowLabel: "Left", highLabel: "Right" },
+      { key: "y", label: "Up and down", kind: "range", min: -100, max: 100, step: 1, unit: "%", live: true, lowLabel: "Up", highLabel: "Down" },
+    ],
+    learn: {
+      what: "The thumb stick of a game controller. Under it are two potentiometers, one for each direction, so tilting the stick changes two voltages. Pushing the stick straight down closes a switch. Springs bring it back to the middle when you let go.",
+      wiring: "GND to GND, +5V to 5V, VRx to A0, VRy to A1 and SW to a digital pin such as 2. analogRead() gives about 512 in the middle, 0 at the left or top and 1023 at the right or bottom. The switch only joins SW to GND, so use pinMode(2, INPUT_PULLUP): it reads LOW while pushed.",
+      limits: "On the bench, let go and the stick springs back; a slider holds it where you put it. A real stick rests a little off 512 and jitters by a few counts, so sketches should ignore small movements near the middle. This one is exact.",
     },
   },
 ];

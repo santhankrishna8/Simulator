@@ -389,7 +389,8 @@ export function compile(doc: Doc, rt: Runtime): Compiled {
       case "dht11":
       case "neopixel":
       case "shiftreg":
-      case "rtc": {
+      case "rtc":
+      case "joystick": {
         const sup = DEVICE_SUPPLY[p.type];
         const vcc = N(id, sup.vcc), gnd = N(id, sup.gnd);
         const handle: DeviceHandle = { drivers: new Map(), vcc, gnd };
@@ -406,6 +407,15 @@ export function compile(doc: Doc, rt: Runtime): Compiled {
           const mid = extra();
           elems.push({ k: "D", a: N(id, "a"), b: mid, is: satCurrent(3.0, 0.02, nvt, 4), nvt, part: id, tag: "bl" });
           elems.push({ k: "R", a: mid, b: N(id, "k"), r: 47, part: id, tag: "series" });
+        }
+        if (p.type === "joystick") {
+          // Two 10 kΩ potentiometers, and a switch that joins SW to ground.
+          for (const [axis, pin] of [["x", "vrx"], ["y", "vry"]]) {
+            const t = Math.min(1, Math.max(0, (Number(p.props[axis] ?? 0) + 100) / 200));
+            elems.push({ k: "R", a: vcc, b: N(id, pin), r: Math.max(1, 10_000 * (1 - t)), part: id, tag: "track" });
+            elems.push({ k: "R", a: N(id, pin), b: gnd, r: Math.max(1, 10_000 * t), part: id, tag: "track" });
+          }
+          if (rt.pressed.has(id)) elems.push({ k: "R", a: N(id, "sw"), b: gnd, r: 0.05, part: id, tag: "link" });
         }
         devices.set(id, handle);
         break;
