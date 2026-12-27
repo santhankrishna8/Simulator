@@ -139,6 +139,8 @@ interface State {
   shareOpen: boolean;
   guideOpen: boolean;
   openGuide(open: boolean): void;
+  schematicOpen: boolean;
+  openSchematic(open: boolean): void;
   /** A project from a link or file, waiting for the person to say yes. */
   incoming: { project: Project; source: "link" | "file"; dropped: string[] } | null;
   openShare(open: boolean): void;
@@ -369,6 +371,7 @@ export const useStore = create<State>((set, get) => {
 
   shareOpen: false,
   guideOpen: false,
+  schematicOpen: false,
   incoming: null,
   tutorOpen: false,
   tutorMessages: [],
@@ -454,6 +457,7 @@ export const useStore = create<State>((set, get) => {
 
   openShare: (shareOpen) => set({ shareOpen }),
   openGuide: (guideOpen) => set({ guideOpen, shareOpen: false }),
+  openSchematic: (schematicOpen) => set({ schematicOpen, shareOpen: false }),
   offerProject: (incoming) => set({ incoming, shareOpen: false }),
 
   acceptIncoming: () => {

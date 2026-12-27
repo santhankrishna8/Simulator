@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { decodeProject, encodeProject, projectFile, readProjectFile } from "@/share/codec";
 import { CATALOG } from "@/sim/catalog";
 import { useStore } from "@/store";
+import { fileName, savePicture, standalone, type PictureKind } from "@/schematic/pictures";
+import BenchDiagram from "./BenchDiagram";
 import { useModal } from "./useModal";
 
 const LONG_LINK = 12_000;
@@ -13,7 +15,7 @@ function ShareDialog() {
   const doc = useStore((s) => s.doc);
   const code = useStore((s) => s.code);
   const hasBoard = doc.parts.some((p) => p.type === "uno");
-  const { openShare, offerProject, say, openGuide } = useStore.getState();
+  const { openShare, offerProject, say, openGuide, openSchematic } = useStore.getState();
   const ref = useRef<HTMLDivElement>(null);
   const [link, setLink] = useState<string>("");
   const [copied, setCopied] = useState(false);
@@ -57,6 +59,12 @@ function ShareDialog() {
     URL.revokeObjectURL(a.href);
   };
 
+  const picture = (kind: PictureKind) => {
+    const svg = ref.current?.querySelector<SVGSVGElement>(".share-bench svg");
+    const { name } = useStore.getState().project;
+    if (svg) void savePicture(standalone(svg, name, "#e6ebee"), `${fileName(name)}-bench`, kind).catch(() => say("The picture could not be saved. Try the other format."));
+  };
+
   const pick = async (file: File | undefined) => {
     if (!file) return;
     if (file.size > 500_000) return setProblem("That file is too large to be a project.");
@@ -90,6 +98,15 @@ function ShareDialog() {
             </label>
           </div>
           {problem && <p className="share-error" role="alert">{problem}</p>}
+          <hr />
+          <h3 className="share-sub">Pictures</h3>
+          <p className="muted">The schematic shows the circuit with symbols, and can be saved as well.</p>
+          <div className="share-actions">
+            <button type="button" className="btn" onClick={() => openSchematic(true)}>Open the schematic</button>
+            <button type="button" className="btn" onClick={() => picture("png")} disabled={!doc.parts.length}>Bench as PNG</button>
+            <button type="button" className="btn" onClick={() => picture("svg")} disabled={!doc.parts.length}>Bench as SVG</button>
+          </div>
+          <div className="share-bench" hidden aria-hidden><BenchDiagram doc={doc} /></div>
           <hr />
           <h3 className="share-sub">Build it for real</h3>
           <p className="muted">A printable shopping list, step-by-step placement and wiring with breadboard positions, and safety checks.</p>

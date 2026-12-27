@@ -10,6 +10,7 @@ import Canvas from "./Canvas";
 import Drawer from "./Drawer";
 import Inspector from "./Inspector";
 import BuildGuide from "./BuildGuide";
+import Schematic from "./Schematic";
 import Projects from "./Projects";
 import LessonLibrary from "./LessonLibrary";
 import ShareDialogs, { useShareLinks } from "./ShareDialogs";
@@ -128,7 +129,7 @@ export default function Workbench() {
   const lessonActive = useStore((s) => !!s.lesson);
   const tutorOpen = useStore((s) => s.tutorOpen);
   const projectName = useStore((s) => s.project.name);
-  const { set, undo, redo, toggleRun, resetSim, openLibrary, openTutor, openShare, openProjects } = useStore.getState();
+  const { set, undo, redo, toggleRun, resetSim, openLibrary, openTutor, openShare, openProjects, openSchematic } = useStore.getState();
   const [sheet, setSheet] = useState<"parts" | "inspect" | "code" | null>(null);
 
   // On small screens, open the inspector when something gets selected, and
@@ -197,6 +198,12 @@ export default function Workbench() {
             </svg>
             <span className="label">Share</span>
           </button>
+          <button type="button" className="btn schematic-btn" aria-label="Schematic" onClick={() => openSchematic(true)} title="Schematic: the circuit drawn with symbols">
+            <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden>
+              <path d="M1 8h3l1-3 2 6 2-6 2 6 1-3h3" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+            <span className="label">Schematic</span>
+          </button>
           <span className="sep" />
           <button type="button" className="btn is-ghost" onClick={undo} disabled={!canUndo} title="Undo (Ctrl+Z)" aria-label="Undo"><svg className="tight-icon" viewBox="0 0 16 16" width="16" height="16" aria-hidden><path d="M6 3L2.5 6.5 6 10M3 6.5h6.5a4 4 0 0 1 0 7.5H7" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" /></svg><span className="tight-text">Undo</span></button>
           <button type="button" className="btn is-ghost" onClick={redo} disabled={!canRedo} title="Redo (Ctrl+Shift+Z)" aria-label="Redo"><svg className="tight-icon" viewBox="0 0 16 16" width="16" height="16" aria-hidden><path d="M10 3l3.5 3.5L10 10M13 6.5H6.5a4 4 0 0 0 0 7.5H9" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" /></svg><span className="tight-text">Redo</span></button>
@@ -244,6 +251,7 @@ export default function Workbench() {
       <Projects />
       <ShareDialogs />
       <BuildGuide />
+      <Schematic />
       <Welcome />
 
       <nav className="tabs" aria-label="Panels">

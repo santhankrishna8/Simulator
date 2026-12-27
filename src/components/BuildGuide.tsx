@@ -4,6 +4,7 @@ import { useMemo, useRef } from "react";
 import { buildGuide } from "@/build/guide";
 import { useStore } from "@/store";
 import BenchDiagram from "./BenchDiagram";
+import SchematicDrawing from "./SchematicDrawing";
 import { useModal } from "./useModal";
 
 export default function BuildGuide() {
@@ -40,6 +41,11 @@ export default function BuildGuide() {
               <section>
                 <h3>The circuit</h3>
                 <BenchDiagram doc={doc} />
+              </section>
+              <section>
+                <h3>The schematic</h3>
+                <p className="muted">The same circuit drawn with symbols. Use it to check your wiring: only what is connected matters, not where it sits.</p>
+                <SchematicDrawing doc={doc} />
               </section>
               <section>
                 <h3>1. What you need</h3>
