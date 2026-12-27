@@ -8,6 +8,7 @@ import { OLED_H, OLED_W, pixel } from "@/sim/ssd1306";
 import type { Part } from "@/sim/model";
 import { KEYPAD } from "@/sim/pins";
 import { useStore } from "@/store";
+import { AnalogGraphic } from "./AnalogGraphics";
 
 /** SVG units per grid unit (0.1 inch). */
 export const U = 10;
@@ -1168,5 +1169,6 @@ export function PartGraphic({ part, live }: GProps) {
     case "buzzer": return <Buzzer part={part} live={live} />;
     case "motor": return <Motor part={part} live={live} />;
     case "meter": return <Meter part={part} live={live} />;
+    default: return <AnalogGraphic part={part} live={live} />;
   }
 }

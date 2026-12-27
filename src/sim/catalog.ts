@@ -1,3 +1,5 @@
+import { ANALOG_DEFS } from "./analog/catalog";
+
 /**
  * Parts catalog. All geometry is in grid units, where 1 unit = 0.1 inch
  * (2.54 mm), the pitch of a breadboard. Parts are drawn to that scale.
@@ -35,7 +37,8 @@ export type PartType =
   | "ldr"
   | "buzzer"
   | "motor"
-  | "meter";
+  | "meter"
+  | "zener";
 
 export interface PinDef {
   id: string;
@@ -853,6 +856,7 @@ const defs: PartDef[] = [
       limits: "In current mode the meter is nearly a plain wire. Putting it across a battery is a short circuit.",
     },
   },
+  ...ANALOG_DEFS,
 ];
 
 export const CATALOG: Record<PartType, PartDef> = Object.fromEntries(defs.map((d) => [d.type, d])) as Record<
