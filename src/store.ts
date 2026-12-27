@@ -299,7 +299,7 @@ export const useStore = create<State>((set, get) => ({
     const { doc, code } = inc.project;
     if (get().lesson) get().exitLesson();
     sim.send({ t: "run", on: false });
-    sim.send({ t: "reset" });
+    sim.reset();
     sim.send({ t: "program", hex: null });
     get().commit(structuredClone(doc));
     const id = bundledIdFor(code);
@@ -399,7 +399,7 @@ export const useStore = create<State>((set, get) => ({
     if (!lesson) return;
     const fresh = step === 0;
     sim.send({ t: "run", on: false });
-    sim.send({ t: "reset" });
+    sim.reset();
     sim.send({ t: "program", hex: null });
     if (fresh) {
       get().commit(structuredClone(lesson.start.doc));
@@ -437,7 +437,7 @@ export const useStore = create<State>((set, get) => ({
     if (!cur || !lesson || cur.step >= lesson.steps.length) return;
     const state = solutionChain(lesson)[cur.step + 1];
     sim.send({ t: "run", on: false });
-    sim.send({ t: "reset" });
+    sim.reset();
     get().commit(structuredClone(state.doc));
     const id = bundledIdFor(state.code);
     set({
@@ -511,7 +511,7 @@ export const useStore = create<State>((set, get) => ({
     const finish = (hex: string, build: Build) => {
       const doc = get().doc;
       sim.send({ t: "run", on: false });
-      sim.send({ t: "reset" });
+      sim.reset();
       sim.send({ t: "doc", doc });
       sim.send({ t: "program", hex });
       set({ hex, builtCode: code, serial: "", build, flow: {}, snapshot: null });
@@ -561,7 +561,7 @@ export const useStore = create<State>((set, get) => ({
     const { doc, sketch } = example;
     if (get().lesson) get().exitLesson();
     sim.send({ t: "run", on: false });
-    sim.send({ t: "reset" });
+    sim.reset();
     sim.send({ t: "program", hex: null });
     get().commit(structuredClone(doc));
     set({
@@ -668,7 +668,7 @@ export const useStore = create<State>((set, get) => ({
   },
 
   load: (doc) => {
-    sim.send({ t: "reset" });
+    sim.reset();
     get().commit(structuredClone(doc));
     set({ selection: null, wiring: null, snapshot: null, flow: {}, pressed: new Set(), fitTick: get().fitTick + 1 });
   },
@@ -789,7 +789,7 @@ export const useStore = create<State>((set, get) => ({
 
   resetSim: () => {
     sim.send({ t: "run", on: false });
-    sim.send({ t: "reset" });
+    sim.reset();
     set({ running: false, snapshot: null, flow: {}, serial: "" });
   },
 

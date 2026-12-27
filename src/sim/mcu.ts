@@ -5,12 +5,19 @@
  */
 import { I2cBus } from "./i2c";
 import {
-  AVRADC, AVRIOPort, AVRSPI, AVRTimer, AVRTWI, AVRUSART, CPU, PinState,
-  adcConfig, avrInstruction, portBConfig, portCConfig, portDConfig,
-  spiConfig, timer0Config, timer1Config, timer2Config, twiConfig, usart0Config,
+  AVRADC, AVRClock, AVREEPROM, AVRIOPort, AVRSPI, AVRTimer, AVRTWI, AVRUSART, AVRWatchdog, CPU, EEPROMMemoryBackend, PinState,
+  adcConfig, avrInstruction, eepromConfig, portBConfig, portCConfig, portDConfig,
+  spiConfig, timer0Config, timer1Config, timer2Config, twiConfig, usart0Config, watchdogConfig,
 } from "avr8js";
 
 export const CPU_HZ = 16_000_000;
+
+/** The Uno's 1 KB of EEPROM. It outlives the chip's program, so whoever owns the board keeps it. */
+export const makeEeprom = () => new EEPROMMemoryBackend(1024);
+export type Eeprom = EEPROMMemoryBackend;
+
+const MCUSR = 0x54;
+const WDRF = 0x08;
 
 export type PinMode = "high" | "low" | "input" | "pullup";
 
@@ -63,10 +70,19 @@ export class Mcu {
    * changed it, so `this.cycles` is the exact clock cycle of the edge.
    */
   onPin: ((pin: number, level: boolean) => void) | null = null;
+  /**
+   * Called at the exact cycle a pin's driver changes in any way, including when the sketch lets go
+   * of the line by making it an input. Devices that share one wire with the chip need this.
+   */
+  onDrive: ((pin: number, mode: PinMode) => void) | null = null;
+  private readonly modes: PinMode[] = new Array(20).fill("input");
+  /** The watchdog timed out: the chip has stopped, and must be replaced by a fresh one. */
+  watchdogFired = false;
   private readonly emitted: (boolean | undefined)[] = new Array(20).fill(undefined);
 
-  constructor(program: Uint16Array) {
+  constructor(program: Uint16Array, eeprom: Eeprom = makeEeprom(), afterWatchdog = false) {
     this.cpu = new CPU(program);
+    if (afterWatchdog) this.cpu.data[MCUSR] = WDRF;
     this.ports = {
       B: new AVRIOPort(this.cpu, portBConfig),
       C: new AVRIOPort(this.cpu, portCConfig),
@@ -74,6 +90,14 @@ export class Mcu {
     };
     const watch = (port: AVRIOPort, base: number, bits: number) =>
       port.addListener(() => {
+        if (this.onDrive) {
+          for (let bit = 0; bit < bits; bit++) {
+            const mode = this.pinMode(base + bit);
+            if (this.modes[base + bit] === mode) continue;
+            this.modes[base + bit] = mode;
+            this.onDrive(base + bit, mode);
+          }
+        }
         if (!this.onPin) return;
         for (let bit = 0; bit < bits; bit++) {
           const state = port.pinState(bit);
@@ -100,13 +124,19 @@ export class Mcu {
       this.txActivity++;
     };
     this.adc = new AVRADC(this.cpu, adcConfig);
+    new AVREEPROM(this.cpu, eeprom, eepromConfig);
+    new AVRWatchdog(this.cpu, watchdogConfig, new AVRClock(this.cpu, CPU_HZ));
+    // The library's own reset leaves its timers and serial port half-restarted, so stop here instead.
+    this.cpu.reset = () => {
+      this.watchdogFired = true;
+    };
   }
 
   /** Execute for the given number of clock cycles. */
   run(cycles: number) {
     const cpu = this.cpu;
     const end = cpu.cycles + cycles;
-    while (cpu.cycles < end) {
+    while (cpu.cycles < end && !this.watchdogFired) {
       avrInstruction(cpu);
       cpu.tick();
     }

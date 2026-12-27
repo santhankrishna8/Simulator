@@ -10,13 +10,13 @@ export type ToWorker =
   | { t: "doc"; doc: Doc }
   | { t: "pressed"; ids: string[] }
   | { t: "run"; on: boolean }
-  | { t: "reset" }
+  | { t: "reset"; epoch: number }
   | { t: "program"; hex: string | null }
   | { t: "serialIn"; text: string }
   | { t: "replace"; id: string };
 
 export type FromWorker =
-  | { t: "frame"; snapshot: Snapshot; serial: string; speed: number }
+  | { t: "frame"; snapshot: Snapshot; serial: string; speed: number; epoch: number }
   | { t: "error"; message: string };
 
 const FRAME_MS = 16;
@@ -28,6 +28,8 @@ let pressed = new Set<string>();
 let running = false;
 let last = 0;
 let speed = 1;
+/** Which reset the simulation is on, so the page can drop frames that were already on their way. */
+let epoch = 0;
 let timer: ReturnType<typeof setTimeout> | undefined;
 
 const post = (m: FromWorker) => (self as unknown as Worker).postMessage(m);
@@ -42,7 +44,7 @@ function tick() {
     const snapshot = engine.advance(doc, pressed, dt);
     // How much simulated time passes per real second; below 1 means the machine can't keep up.
     speed = speed * 0.9 + Math.min(1, dt / wall) * 0.1;
-    post({ t: "frame", snapshot, serial: engine.takeSerial(), speed });
+    post({ t: "frame", snapshot, serial: engine.takeSerial(), speed, epoch });
   } catch (e) {
     running = false;
     post({ t: "error", message: e instanceof Error ? e.message : String(e) });
@@ -73,6 +75,7 @@ self.onmessage = (event: MessageEvent<ToWorker>) => {
       break;
     case "reset":
       engine.reset();
+      epoch = m.epoch;
       break;
     case "program":
       try {

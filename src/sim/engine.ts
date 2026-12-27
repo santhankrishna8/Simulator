@@ -1,7 +1,7 @@
 import { BATTERIES, HOLE_BY_ID, formatSI } from "./catalog";
 import { Device, HcSr04, Lcd1602, Oled, Servo, type DeviceCtx, type DeviceLive } from "./devices";
 import type { I2cSlave } from "./i2c";
-import { CPU_HZ, Mcu, UNO_PIN_IDS, parseHex, type PinMode } from "./mcu";
+import { CPU_HZ, Mcu, UNO_PIN_IDS, makeEeprom, parseHex, type PinMode } from "./mcu";
 import { compile, type Compiled, type Doc, type PinRef, type Runtime, type UnoHandle } from "./model";
 import { DEVICE_SUPPLY, I2C_SCL, I2C_SDA } from "./pins";
 import { ScopeBuf, scopeView, type ScopeStats } from "./scope";
@@ -131,6 +131,9 @@ export class Engine {
   /* ----- the Uno's chip ----- */
   private program: Uint16Array | null = null;
   private mcu: Mcu | null = null;
+  /** Kept through resets and new uploads, as on a real board. */
+  private eeprom = makeEeprom();
+  private afterWatchdog = false;
   private unoPowered = false;
   private unoInReset = false;
   private cycleDebt = 0;
@@ -158,8 +161,10 @@ export class Engine {
   /** Last-seen voltages that decide whether the board is powered or in reset. */
   private uV = { v5: 0, vin: 0, reset: 5 };
 
-  /** Load a compiled sketch (Intel HEX). The chip restarts at the next step; null clears it. */
+  /** Load a compiled sketch (Intel HEX). The chip restarts at the next step; null puts a blank board on the bench. */
   loadProgram(hex: string | null) {
+    if (!hex) this.eeprom = makeEeprom();
+    this.afterWatchdog = false;
     this.program = hex ? parseHex(hex) : null;
     this.mcu = null;
     this.cycleDebt = 0;
@@ -206,7 +211,8 @@ export class Engine {
     if (!powered || this.unoInReset) this.mcu = null;
     else if (!this.mcu && this.program && v.v5 > 3) {
       // The chip starts once the 5 V rail is up, by which time everything on it has power too.
-      this.mcu = new Mcu(this.program);
+      this.mcu = new Mcu(this.program, this.eeprom, this.afterWatchdog);
+      this.afterWatchdog = false;
       this.mcu.i2c.slaves = this.i2cSlaves;
       this.mcu.onPin = (pin, level) => this.byUnoPin.get(pin)?.forEach((t) => t.device.input(t.pin, level));
       this.devices.forEach((d) => d.onChipReset());
@@ -254,6 +260,11 @@ export class Engine {
     this.cycleDebt -= cycles;
     mcu.pumpSerial();
     mcu.run(cycles);
+    if (mcu.watchdogFired) {
+      // A fresh chip starts at the next step, able to see why it restarted.
+      this.mcu = null;
+      this.afterWatchdog = true;
+    }
     const out = mcu.takeOutput();
     if (out.length) for (const b of out) this.serialBytes.push(b);
     if (mcu.txActivity !== this.seenTx) { this.seenTx = mcu.txActivity; this.lastTx = this.time; }
@@ -263,6 +274,9 @@ export class Engine {
 
   reset() {
     this.mcu = null;
+    this.afterWatchdog = false;
+    this.tmp36Supply.clear();
+    this.uV = { v5: 0, vin: 0, reset: 5 };
     this.cycleDebt = 0;
     this.serialBytes = [];
     this.lastTx = this.lastRx = -1;
@@ -435,6 +449,7 @@ export class Engine {
     for (const id of [...this.scopes.keys()]) if (!scopeParts.some((p) => p.id === id)) this.scopes.delete(id);
     for (const p of scopeParts) if (!this.scopes.has(p.id)) this.scopes.set(p.id, new ScopeBuf());
     let v: Float64Array = new Float64Array(c.nodeCount);
+    const byId = new Map(doc.parts.map((p) => [p.id, p]));
     const iSum = new Map<string, number>();
     const ibSum = new Map<string, number>();
     const chanSum = new Map<string, Record<string, number>>();
@@ -517,7 +532,7 @@ export class Engine {
         }
         const id = e.part!;
         iSum.set(id, (iSum.get(id) ?? 0) + i);
-        const part = doc.parts.find((p) => p.id === id)!;
+        const part = byId.get(id)!;
 
         if (e.k === "C") this.capV.set(id, state.vc[idx]);
         if (e.k === "D") this.diodeV.set(`${id}:${e.tag ?? ""}`, state.vd[idx]);
@@ -611,7 +626,17 @@ export class Engine {
           break;
         case "uno": {
           const h = c.uno;
-          if (!h || h.part.id !== id) break;
+          if (!h) break;
+          if (h.part.id !== id) {
+            parts[id] = { v: 0, i: 0, p: 0 };
+            warnings.push({
+              id: `second-uno-${id}`, level: "warn", part: id,
+              title: "Only one Arduino can run at a time",
+              why: "The bench has one sketch and simulates one board. This second Uno does nothing.",
+              fix: "Delete it, or build the second circuit as a separate project.",
+            });
+            break;
+          }
           const pins: UnoLive["pins"] = {};
           let worst = 0;
           UNO_PIN_IDS.forEach((pid, k) => {

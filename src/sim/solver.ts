@@ -1,3 +1,5 @@
+import { factorSolve, makePlan, signature, type Plan } from "./sparse";
+
 /**
  * Circuit solver: modified nodal analysis with Newton-Raphson for diodes and
  * backward-Euler companion models for capacitors.
@@ -34,6 +36,8 @@ export interface SolveState {
   vc: Float64Array;
   /** Inductor current per element index. */
   il: Float64Array;
+  /** How to solve this circuit's matrix quickly; filled in by the first solve. */
+  plan?: Plan;
 }
 
 export function makeState(elems: Elem[]): SolveState {
@@ -102,25 +106,49 @@ function gauss(A: Float64Array, b: Float64Array, n: number): boolean {
   return true;
 }
 
+/** Plans for the circuits solved most recently, newest first. */
+const plans: { sig: Int32Array; plan: Plan }[] = [];
+
+function planFor(nodeCount: number, elems: Elem[], state: SolveState): Plan {
+  if (state.plan) return state.plan;
+  const sig = signature(nodeCount, elems);
+  let hit = plans.findIndex((p) => p.sig.length === sig.length && p.sig.every((x, i) => x === sig[i]));
+  if (hit < 0) {
+    plans.unshift({ sig, plan: makePlan(nodeCount, elems) });
+    plans.length = Math.min(plans.length, 4);
+    hit = 0;
+  }
+  return (state.plan = plans[hit].plan);
+}
+
+/** The slow, always-safe route: rebuild the full matrix and pivot. */
+function solveDense(plan: Plan, A: Float64Array, x: Float64Array): boolean {
+  const full = new Float64Array(plan.n * plan.n);
+  for (let s = 0; s < plan.size; s++) full[plan.rows[s] * plan.n + plan.cols[s]] = A[s];
+  return gauss(full, x, plan.n);
+}
+
 /**
  * Advance the circuit by `dt` seconds and return node voltages (index 0 = ground = 0 V).
- * `state` is updated in place.
+ * `state` is updated in place, and belongs to this list of elements.
  */
 export function solve(nodeCount: number, elems: Elem[], state: SolveState, dt: number): Float64Array {
   const n = nodeCount - 1; // unknowns exclude ground
   const v = new Float64Array(nodeCount);
   if (n <= 0) return v;
 
-  const G0 = new Float64Array(n * n);
+  const plan = planFor(nodeCount, elems, state);
+  const { slots } = plan;
+  const G0 = new Float64Array(plan.size + 1);
   const I0 = new Float64Array(n);
 
-  const stampG = (G: Float64Array, a: number, b: number, g: number) => {
-    if (a > 0) G[(a - 1) * n + (a - 1)] += g;
-    if (b > 0) G[(b - 1) * n + (b - 1)] += g;
-    if (a > 0 && b > 0) {
-      G[(a - 1) * n + (b - 1)] -= g;
-      G[(b - 1) * n + (a - 1)] -= g;
-    }
+  /** Conductance `g` between an element's two nodes. */
+  const stampG = (G: Float64Array, idx: number, g: number) => {
+    const s = slots[idx];
+    G[s[0]] += g;
+    G[s[1]] += g;
+    G[s[2]] -= g;
+    G[s[3]] -= g;
   };
   /** Current `i` leaves node `a` and enters node `b` through the source. */
   const stampI = (I: Float64Array, a: number, b: number, i: number) => {
@@ -128,30 +156,30 @@ export function solve(nodeCount: number, elems: Elem[], state: SolveState, dt: n
     if (b > 0) I[b - 1] += i;
   };
 
-  for (let k = 0; k < n; k++) G0[k * n + k] += GMIN;
+  for (let k = 0; k < n; k++) G0[plan.diag[k]] += GMIN;
 
   const diodes: number[] = [];
   elems.forEach((e, idx) => {
     switch (e.k) {
       case "R":
-        stampG(G0, e.a, e.b, 1 / e.r);
+        stampG(G0, idx, 1 / e.r);
         break;
       case "W":
-        stampG(G0, e.a, e.b, 1 / WIRE_OHMS);
+        stampG(G0, idx, 1 / WIRE_OHMS);
         break;
       case "V":
-        stampG(G0, e.a, e.b, 1 / e.r);
+        stampG(G0, idx, 1 / e.r);
         stampI(I0, e.b, e.a, e.v / e.r);
         break;
       case "C": {
         const g = e.c / dt;
-        stampG(G0, e.a, e.b, g);
+        stampG(G0, idx, g);
         stampI(I0, e.b, e.a, g * state.vc[idx]);
         break;
       }
       case "L": {
         const g = dt / e.l;
-        stampG(G0, e.a, e.b, g);
+        stampG(G0, idx, g);
         stampI(I0, e.a, e.b, state.il[idx]);
         break;
       }
@@ -162,15 +190,12 @@ export function solve(nodeCount: number, elems: Elem[], state: SolveState, dt: n
     }
   });
 
-  const G = new Float64Array(n * n);
+  const G = new Float64Array(plan.size + 1);
+  const A = new Float64Array(plan.size + 1);
   const rhs = new Float64Array(n);
+  const x = new Float64Array(n);
   const vd = diodes.map((idx) => state.vd[idx]);
   const vd2 = diodes.map((idx) => state.vd2[idx]);
-
-  /** Add `coef * v[node]` to the row of `row`'s node (skipping ground). */
-  const addTerm = (rowNode: number, colNode: number, coef: number) => {
-    if (rowNode > 0 && colNode > 0) G[(rowNode - 1) * n + (colNode - 1)] += coef;
-  };
 
   const maxIter = diodes.length ? 80 : 1;
   for (let iter = 0; iter < maxIter; iter++) {
@@ -179,11 +204,10 @@ export function solve(nodeCount: number, elems: Elem[], state: SolveState, dt: n
     diodes.forEach((idx, j) => {
       const e = elems[idx];
       if (e.k === "D") {
-        const x = Math.min(vd[j] / e.nvt, 80);
-        const ex = Math.exp(x);
+        const ex = Math.exp(Math.min(vd[j] / e.nvt, 80));
         const id = e.is * (ex - 1);
         const gd = (e.is / e.nvt) * ex + GMIN;
-        stampG(G, e.a, e.b, gd);
+        stampG(G, idx, gd);
         stampI(rhs, e.a, e.b, id - gd * vd[j]);
       } else if (e.k === "Q") {
         const vbe = vd[j], vbc = vd2[j];
@@ -196,17 +220,23 @@ export function solve(nodeCount: number, elems: Elem[], state: SolveState, dt: n
           { node: e.b, i: ib, jbe: gbe / e.bf, jbc: gbc / e.br },
           { node: e.e, i: -(ic + ib), jbe: -(gbe + gbe / e.bf), jbc: gbc },
         ];
-        for (const r of rows) {
-          // I = I0 + jbe (vb - ve - vbe0) + jbc (vb - vc - vbc0)
-          addTerm(r.node, e.b, r.jbe + r.jbc);
-          addTerm(r.node, e.e, -r.jbe);
-          addTerm(r.node, e.c, -r.jbc);
+        rows.forEach((r, k) => {
+          // I = I0 + jbe (vb - ve - vbe0) + jbc (vb - vc - vbc0); columns are c, b, e.
+          const s = slots[idx];
+          G[s[k * 3]] -= r.jbc;
+          G[s[k * 3 + 1]] += r.jbe + r.jbc;
+          G[s[k * 3 + 2]] -= r.jbe;
           if (r.node > 0) rhs[r.node - 1] -= r.i - r.jbe * vbe - r.jbc * vbc;
-        }
+        });
       }
     });
-    if (!gauss(G, rhs, n)) break;
-    for (let k = 0; k < n; k++) v[k + 1] = rhs[k];
+    A.set(G);
+    x.set(rhs);
+    if (!factorSolve(plan, A, x)) {
+      x.set(rhs);
+      if (!solveDense(plan, G, x)) break;
+    }
+    for (let k = 0; k < n; k++) v[k + 1] = x[k];
 
     let converged = true;
     diodes.forEach((idx, j) => {

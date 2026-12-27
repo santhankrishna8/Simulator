@@ -267,3 +267,11 @@ describe("Arduino Uno in a circuit", () => {
     expect(s.parts.uno.uno?.running).toBe(false);
   });
 });
+
+describe("two boards", () => {
+  it("says that a second Uno does nothing", () => {
+    const uno = (id: string, x: number) => ({ id, type: "uno" as const, x, y: 0, rot: 0 as const, props: { power: "usb" } });
+    const s = new Engine().advance({ parts: [uno("u1", 0), uno("u2", 60)], wires: [] }, new Set(), 0.01);
+    expect(s.warnings.filter((w) => w.id.startsWith("second-uno")).map((w) => w.part)).toEqual(["u2"]);
+  });
+});
