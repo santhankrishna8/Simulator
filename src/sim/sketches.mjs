@@ -1,5 +1,7 @@
 // Example sketches. Plain JS so the compile-service prebuild script can read them too.
 
+import { LESSON_SKETCHES } from "./lesson-sketches.mjs";
+
 export const SKETCHES = {
   blink: `// Blink: switch an LED on and off every half second.
 // The small LED marked L on the board is wired to pin 13 as well.
@@ -607,4 +609,5 @@ void loop() {
   delay(1000);
 }
 `,
+  ...LESSON_SKETCHES,
 };

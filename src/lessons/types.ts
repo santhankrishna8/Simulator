@@ -64,6 +64,10 @@ export interface Demo {
   run(seconds: number): void;
   press(down: boolean): void;
   setProp(type: PartType, key: string, value: number | string): void;
+  /** Hold exactly these keys of the keypad down ("" lets go of them all). */
+  holdKeys(keys: string): void;
+  /** Take the wires off a part's pin. Returns a function that puts them back. */
+  unplug(type: PartType, pin: string): () => void;
 }
 
 export interface Step {
