@@ -126,4 +126,27 @@ export const ANALOG_EXAMPLES: Example[] = [
       ],
     },
   },
+  {
+    id: "ne555",
+    title: "Blinker with a 555 timer",
+    summary: "No code: two resistors and a capacitor set the pace, about once a second. Try other values.",
+    doc: {
+      parts: [
+        board(), p("bat", "battery9v", -10, 18), p("u1", "ne555", 13, 11),
+        p("r1", "resistor", 10, 6, { ohms: 10000 }), p("r2", "resistor", 14, 7, { ohms: 68000 }),
+        p("c1", "capacitor", 8, 13, { farads: 1e-5 }),
+        p("r3", "resistor", 15, 15, { ohms: 470 }), p("led1", "led", 19, 14, { color: "red" }),
+      ],
+      wires: [
+        ...power(),
+        w(hole(2, 17), hole(2, 1), RED),
+        w(hole(13, 5), hole(13, 1), RED), w(hole(10, 5), hole(10, 1), RED),
+        w(hole(13, 14), hole(13, 18), BLACK), w(hole(16, 14), hole(16, 17), RED),
+        w(hole(18, 6), hole(15, 6), GREEN),     // R2 to THR
+        w(hole(15, 5), hole(14, 12), GREEN),    // THR to TRIG
+        w(hole(8, 14), hole(14, 14), YELLOW), w(hole(9, 15), hole(9, 18), BLACK), // the capacitor
+        w(hole(20, 15), hole(20, 18), BLACK),
+      ],
+    },
+  },
 ];

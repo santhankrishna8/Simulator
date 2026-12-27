@@ -110,6 +110,7 @@ export function AnalogGraphic({ part, live }: GProps) {
     case "nmos": return <To220 live={live} name="IRLZ44N" legs={["G", "D", "S"]} hotAt={2} />;
     case "regulator": return <To220 live={live} name="L7805CV" legs={["IN", "GND", "OUT"]} hotAt={part.props.sink === "yes" ? 4 : 1.6} sink={part.props.sink === "yes"} />;
     case "opamp": return <Dip half={4} name="MCP6002" live={live} />;
+    case "ne555": return <Dip half={4} name="NE555P" live={live} />;
     default: return null;
   }
 }

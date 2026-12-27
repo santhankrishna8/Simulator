@@ -100,4 +100,28 @@ export const ANALOG_DEFS: PartDef[] = [
       limits: "The supply is 1.8 to 6 V; a 9 V battery destroys it. The outputs reach both rails but give only about 20 mA. Its speed (1 MHz gain-bandwidth) is simulated in steps of 0.2 ms, so signals above about 1 kHz look jagged. Its input error of up to 4.5 mV and electrical noise are left out.",
     },
   },
+  {
+    type: "ne555",
+    name: "555 timer",
+    category: "Basics",
+    blurb: "NE555, makes pulses and blinks",
+    pins: [
+      { id: "gnd", x: 0, y: 0, label: "GND" },
+      { id: "trig", x: 1, y: 0, label: "TRIG (starts below ⅓)" },
+      { id: "out", x: 2, y: 0, label: "OUT" },
+      { id: "reset", x: 3, y: 0, label: "RESET (stops when low)" },
+      { id: "vcc", x: 0, y: -3, label: "VCC (4.5 to 16 V)" },
+      { id: "dis", x: 1, y: -3, label: "DIS (discharge)" },
+      { id: "thr", x: 2, y: -3, label: "THR (ends above ⅔)" },
+      { id: "ctrl", x: 3, y: -3, label: "CTRL (control voltage)" },
+    ],
+    box: { x: -0.7, y: -3.5, w: 4.4, h: 4 },
+    defaults: {},
+    props: [],
+    learn: {
+      what: "It times with a resistor and a capacitor. Three equal resistors inside mark one third and two thirds of the supply. When TRIG falls below a third, OUT goes high; when THR rises above two thirds, OUT goes low and DIS drains the capacitor.",
+      wiring: "Place it across the centre gap, notch to the left. VCC and RESET to +, GND to ground. Blinker: R1 from VCC to DIS, R2 from DIS to THR, THR joined to TRIG, and the capacitor from there to ground. It repeats at 1.44 ÷ ((R1 + 2 × R2) × C) times a second. Single pulse of 1.1 × R × C: join THR and DIS to the capacitor and R, and pull TRIG low with a button.",
+      limits: "The supply is 4.5 to 16 V and the output gives up to 200 mA, but reaches only about 1.3 V below VCC. Its timing is exact up to about 10 kHz here (a real one reaches 100 kHz), though the rest of the circuit, a scope or an Arduino sees its output only every 0.1 to 0.2 ms: keep below 1 kHz for them. Its tiny input currents are left out.",
+    },
+  },
 ];

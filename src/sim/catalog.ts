@@ -42,7 +42,8 @@ export type PartType =
   | "inductor"
   | "nmos"
   | "regulator"
-  | "opamp";
+  | "opamp"
+  | "ne555";
 
 export interface PinDef {
   id: string;

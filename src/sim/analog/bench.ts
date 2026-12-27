@@ -1,9 +1,10 @@
 import { CATALOG, type PartType } from "../catalog";
 import type { Part } from "../model";
-import { activeCurrents, currentOf, type Elem, type SolveState } from "../solver";
+import { activeCurrents, currentOf, solve, type Elem, type SolveState } from "../solver";
 import { Drive } from "./driven";
 import { inductor } from "./inductor";
 import type { AnalogKind, AnalogNet, AnalogPart, Kick, Probe, Report } from "./part";
+import { TimedSolver, Timer, ne555 } from "./ne555";
 import { nmos } from "./nmos";
 import { opamp } from "./opamp";
 import { regulator } from "./regulator";
@@ -14,7 +15,7 @@ import { zener } from "./zener";
  * own currents and temperatures, and explains its own faults. The engine only passes them along.
  */
 
-const KINDS: Partial<Record<PartType, AnalogKind>> = { zener, inductor, nmos, regulator, opamp };
+const KINDS: Partial<Record<PartType, AnalogKind>> = { zener, inductor, nmos, regulator, opamp, ne555 };
 
 export const isAnalog = (type: PartType) => Object.hasOwn(KINDS, type);
 
@@ -52,6 +53,8 @@ export class AnalogBench {
   /** State of diodes, coils, capacitors and active parts, by "part:tag", from one frame to the next. */
   private kept = new Map<string, number | Float64Array>();
   private driveOf?: { c: AnalogCircuit; d: Drive };
+  /** For a circuit with 555 timers. Made afresh each frame, as values may have changed. */
+  private timed?: TimedSolver;
   private why = new Map<string, string>();
 
   clear() {
@@ -86,6 +89,11 @@ export class AnalogBench {
 
   /** Give a freshly compiled circuit the state the last one ended with. */
   load(c: AnalogCircuit, state: SolveState) {
+    const timers = c.analog.flatMap((net) => {
+      const it = this.parts.get(net.part.id)?.it;
+      return it instanceof Timer && net.el.size ? [{ net, it }] : [];
+    });
+    this.timed = timers.length ? new TimedSolver(c, timers) : undefined;
     this.each(c, (key, e, idx) => {
       const was = this.kept.get(key);
       if (was === undefined) return;
@@ -127,6 +135,11 @@ export class AnalogBench {
       wired: (pin) => this.drive(c).wired(net.pins.get(pin)!, net.part.id),
       mem: (tag) => state.mem[net.el.get(tag)?.idx ?? -1] ?? NOTHING,
     };
+  }
+
+  /** Solve one step. */
+  solve(c: AnalogCircuit, state: SolveState, dt: number, time: number): Float64Array {
+    return this.timed ? this.timed.step(state, dt, time) : solve(c.nodeCount, c.elems, state, dt);
   }
 
   /** Inductors that lost their current in this step, added to the relays the engine has already found. */

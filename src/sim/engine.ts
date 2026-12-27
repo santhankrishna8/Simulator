@@ -9,7 +9,7 @@ import { CPU_HZ, Mcu, UNO_PIN_IDS, makeEeprom, parseHex, type PinMode } from "./
 import { compile, type Compiled, type Doc, type PinRef, type Runtime, type UnoHandle } from "./model";
 import { DEVICE_SUPPLY, I2C_SCL, I2C_SDA, isDevice } from "./pins";
 import { ScopeBuf, scopeView, type ScopeStats } from "./scope";
-import { bjtCurrents, currentOf, makeState, solve } from "./solver";
+import { bjtCurrents, currentOf, makeState } from "./solver";
 
 export interface PartLive extends DeviceLive {
   /** Voltage across the part's main terminals. */
@@ -539,7 +539,7 @@ export class Engine {
         t.e.r = supply >= 2.7 ? 25 : 1e9;
       }
       const vcPrev = Float64Array.from(state.vc);
-      v = solve(c.nodeCount, c.elems, state, dt);
+      v = this.analog.solve(c, state, dt, this.time);
       for (const t of tmp36s) {
         const at = (n: number | undefined) => (n === undefined ? 0 : (v[n] ?? 0));
         this.tmp36Supply.set(t.id, at(t.vcc) - at(t.gnd));

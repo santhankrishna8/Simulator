@@ -164,3 +164,49 @@ export function opampModel(): ActiveModel {
     },
   };
 }
+
+/** Names for a logic gate's memory, after its five terminal voltages. */
+export const GATE = { a: 0, b: 1, on: 2, moves: 3, floatA: 4, floatB: 5 } as const;
+/** What a floating input is taken for: nothing special, low or high. */
+export const FLOATS = { no: 0, low: 1, high: 2 } as const;
+
+/**
+ * One two-input CMOS gate. Terminals: A, B, output, VCC, GND. Inputs switch at half the supply and
+ * draw nothing; the output is a 45 Ω switch to one rail or the other.
+ */
+export function gateModel(law: (a: boolean, b: boolean) => boolean): ActiveModel {
+  const M = GATE;
+  return {
+    sense: [0, 1],
+    memory: 6,
+    begin(mem) {
+      mem[M.moves] = 0;
+    },
+    settle(v, mem) {
+      const half = (v[3] - v[4]) / 2;
+      const read = (volts: number, was: number, float: number) =>
+        float ? (float === FLOATS.high ? 1 : 0) : volts - v[4] > half * (was ? 0.98 : 1.02) ? 1 : 0;
+      const a = read(v[0], mem[M.a], mem[M.floatA]), b = read(v[1], mem[M.b], mem[M.floatB]);
+      if ((a === mem[M.a] && b === mem[M.b]) || mem[M.moves] >= 6) return false; // a ring of gates never rests
+      const was = law(!!mem[M.a], !!mem[M.b]);
+      mem[M.a] = a;
+      mem[M.b] = b;
+      if (law(!!a, !!b) === was) return false;
+      mem[M.moves]++;
+      return true;
+    },
+    eval(v, mem, i, g) {
+      i.fill(0);
+      g.fill(0);
+      const rail = law(!!mem[M.a], !!mem[M.b]) ? 3 : 4, y = mem[M.on] ? 1 / 45 : 1e-9;
+      i[2] = y * (v[2] - v[rail]);
+      i[rail] = -i[2];
+      g[2 * 5 + 2] = g[rail * 5 + rail] = y;
+      g[2 * 5 + rail] = g[rail * 5 + 2] = -y;
+    },
+    end(v, mem) {
+      const supply = v[3] - v[4];
+      mem[M.on] = supply >= 1.9 || (mem[M.on] && supply >= 1.5) ? 1 : 0;
+    },
+  };
+}
