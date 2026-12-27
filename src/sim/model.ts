@@ -191,6 +191,7 @@ const DRIVEN: Partial<Record<PartType, string[]>> = {
   dht11: ["data"],
   shiftreg: ["qa", "qb", "qc", "qd", "qe", "qf", "qg", "qh", "qhs"],
   rotary: ["clk", "dt"],
+  pir: ["out"],
 };
 
 /** Saturation current for a diode that drops `vf` volts at `i0` amps. */
@@ -392,7 +393,8 @@ export function compile(doc: Doc, rt: Runtime): Compiled {
       case "shiftreg":
       case "rtc":
       case "joystick":
-      case "rotary": {
+      case "rotary":
+      case "pir": {
         const sup = DEVICE_SUPPLY[p.type];
         const vcc = N(id, sup.vcc), gnd = N(id, sup.gnd);
         const handle: DeviceHandle = { drivers: new Map(), vcc, gnd };

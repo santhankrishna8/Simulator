@@ -678,4 +678,31 @@ void loop() {
   }
 }
 `,
+
+  intruder: `// Motion alarm: a PIR sensor says when someone moves.
+
+const int SENSOR = 2;
+const int BUZZER = 8;
+
+bool wasMoving = false;
+
+void setup() {
+  Serial.begin(9600);
+  pinMode(SENSOR, INPUT);
+  pinMode(BUZZER, OUTPUT);
+  Serial.println("Waiting for the sensor to settle...");
+  delay(2000);                    // a real one needs up to 60 seconds
+  Serial.println("On guard");
+}
+
+void loop() {
+  bool moving = digitalRead(SENSOR) == HIGH;
+  digitalWrite(BUZZER, moving);
+
+  if (moving != wasMoving) {      // print only when something changes
+    Serial.println(moving ? "Someone moved!" : "All quiet");
+    wasMoving = moving;
+  }
+}
+`,
 };

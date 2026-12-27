@@ -71,6 +71,7 @@ const REAL: Partial<Record<PartType, (p: Part) => { name: string; note?: string 
   scope: () => ({ name: "Oscilloscope", note: "a bench instrument for checking signals, not a part of the circuit" }),
   joystick: () => ({ name: "Analog joystick module (KY-023)", note: "5 pins: GND, +5V, VRx, VRy, SW; female-to-male jumper wires suit its header" }),
   rotary: () => ({ name: "Rotary encoder module (KY-040)", note: "5 pins: CLK, DT, SW, +, GND; one with a push switch and 20 clicks per turn" }),
+  pir: () => ({ name: "HC-SR501 PIR motion sensor", note: "3 pins; lift off the white dome to see their names, as the order varies" }),
 };
 
 function partName(p: Part): { name: string; note?: string } {
@@ -142,6 +143,7 @@ export function buildGuide(doc: Doc): Guide {
   if (has("rtc")) checks.push("Many clock modules (marked ZS-042) try to charge their coin cell, which is unsafe with an ordinary CR2032. Use a rechargeable LIR2032, or remove the module's charging diode or resistor.");
   if (has("joystick")) checks.push("Hold the joystick with its pins on the left, or left, right, up and down will be swapped around.");
   if (has("rotary")) checks.push("If the encoder counts backwards, swap its CLK and DT wires. If it sometimes counts twice, put a 100 nF capacitor from CLK to GND and another from DT to GND: real contacts bounce.");
+  if (has("pir")) checks.push("Give the motion sensor a minute to settle after switching on. Turn its two small knobs gently, and start with the hold time (Tx) at its shortest.");
   if (parts.some((p) => p.type in BATTERIES)) checks.push("Connect the battery last, after you have checked everything else. Never join the two battery leads directly: that is a short circuit and the battery will get hot.");
   if (onBoard && doc.wires.some((w) => onBoard(w.a) && onBoard(w.b))) checks.push("Press each wire and part firmly into its hole. A loose lead is the most common reason a circuit does not work.");
   checks.push("Before you power it on, compare every wire with this list, one at a time, and tick it off.");

@@ -37,7 +37,8 @@ export type PartType =
   | "motor"
   | "meter"
   | "joystick"
-  | "rotary";
+  | "rotary"
+  | "pir";
 
 export interface PinDef {
   id: string;
@@ -898,6 +899,29 @@ const defs: PartDef[] = [
       what: "A knob with no end stops. It clicks 20 times in a full turn, and each click sends one pulse on CLK and one on DT. The pulse that comes first tells the direction: CLK first is clockwise, DT first is anticlockwise. The sketch counts the pulses. Pushing the knob closes a switch.",
       wiring: "+ to 5V and GND to GND. CLK goes to pin 2 or 3, so that a change can call an interrupt, and DT to any other digital pin. When CLK goes LOW, read DT: HIGH means clockwise. SW only joins to GND, so give it pinMode(pin, INPUT_PULLUP). CLK and DT have resistors on the module.",
       limits: "It says how far it turned, not where it is, so every sketch starts from its own zero. A sketch that polls must look every few milliseconds: a long delay() misses clicks. Here a quick turn plays out at up to 40 clicks a second. Real contacts also bounce for a millisecond or two, which can count extra clicks; these do not.",
+    },
+  },
+  {
+    type: "pir",
+    name: "Motion sensor",
+    category: "Input",
+    blurb: "HC-SR501, sees people move",
+    pins: [
+      { id: "vcc", x: 0, y: 0, label: "VCC (4.5 to 20 V)" },
+      { id: "out", x: 1, y: 0, label: "OUT" },
+      { id: "gnd", x: 2, y: 0, label: "GND" },
+    ],
+    box: { x: -5.6, y: -10.6, w: 13.2, h: 11.2 },
+    defaults: { motion: "no", hold: 3, mode: "H" },
+    props: [
+      { key: "motion", label: "In front of the sensor", kind: "choice", options: [{ value: "no", label: "Nobody moving" }, { value: "yes", label: "Someone moving" }] },
+      { key: "hold", label: "Hold time (Tx knob)", kind: "range", min: 3, max: 300, step: 1, unit: "s", live: true, lowLabel: "3 s", highLabel: "5 min" },
+      { key: "mode", label: "Jumper", kind: "choice", options: [{ value: "H", label: "H: repeat trigger" }, { value: "L", label: "L: single trigger" }] },
+    ],
+    learn: {
+      what: "A passive infrared (PIR) sensor. Behind the white dome is a chip that feels body heat, and the dome splits the view into zones. When something warm moves from one zone to another, OUT goes HIGH and stays there for the hold time. With the jumper at H, more movement starts the hold time again. At L it always ends on time.",
+      wiring: "VCC to 5V, GND to GND and OUT to a digital pin such as 2. Then digitalRead(2) is HIGH when someone moves. OUT is 3.3 V, which the Uno reads as HIGH, and it needs no resistor.",
+      limits: "It sees movement, not presence: someone sitting still disappears. After OUT goes LOW the sensor ignores everything for 2.5 seconds. A real one needs up to a minute after power-on to settle, and may give false alarms meanwhile; here it takes 2 seconds and stays LOW. Its range knob (3 to 7 m) is not simulated. OUT can only signal: do not run a load from it.",
     },
   },
 ];

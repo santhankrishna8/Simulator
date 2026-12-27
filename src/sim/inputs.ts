@@ -116,3 +116,68 @@ export class Rotary extends Device {
     };
   }
 }
+
+/* ---------- HC-SR501 motion sensor ---------- */
+
+/** A real one takes up to a minute to settle after power-on. */
+const WARM_UP_S = 2;
+/** After the output drops, the chip ignores its sensor for this long. */
+const BLOCK_S = 2.5;
+
+export class Pir extends Device {
+  readonly inputs = [] as const;
+  private age = 0;
+  private high = false;
+  /** Seconds left of the hold time, or of the blind time after it. */
+  private left = 0;
+
+  /** Someone is moving: the setting says so, or the user is holding the dome. */
+  private get motion() {
+    return this.pushed || this.props.motion === "yes";
+  }
+
+  step(env: DeviceEnv) {
+    this.powered = env.vcc >= 4.5;
+    if (!this.powered) {
+      this.age = this.left = 0;
+      this.high = false;
+      return;
+    }
+    this.age += env.dt;
+    if (this.age < WARM_UP_S) return;
+    const hold = setting(this.props, "hold", 3, 3, 300);
+    this.left = Math.max(0, this.left - env.dt);
+    if (this.high) {
+      // At H, movement keeps starting the hold time again; at L it runs out regardless.
+      if (this.motion && this.props.mode !== "L") this.left = hold;
+      if (this.left > 0) return;
+      this.high = false;
+      this.left = BLOCK_S;
+    } else if (this.motion && this.left === 0) {
+      this.high = true;
+      this.left = hold;
+    }
+  }
+
+  driver() {
+    // 3.3 V from the module's own regulator, through the chip's 1 kΩ output resistor.
+    return this.powered ? { v: this.high ? 3.3 : 0, r: 1000 } : { v: 0, r: OPEN };
+  }
+
+  load() {
+    return 77_000; // 65 µA
+  }
+
+  live(): DeviceLive {
+    const warming = this.age < WARM_UP_S;
+    const secs = `${Math.ceil(this.left)} s`;
+    return {
+      extra: {
+        Sees: this.motion ? "Movement" : "Nothing moving",
+        OUT: !this.powered ? "–" : this.high ? "HIGH (3.3 V)" : "LOW",
+        "Goes LOW in": this.high ? secs : "–",
+        State: !this.powered ? "No power (needs 4.5 to 20 V)" : warming ? "Warming up" : this.high ? "Triggered" : this.left > 0 ? `Ignoring movement for ${secs}` : "Ready",
+      },
+    };
+  }
+}

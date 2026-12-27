@@ -36,7 +36,7 @@ const unwire = (d: Doc, part: string, pin: string) => { d.wires = d.wires.filter
 const titles = (s: Snapshot) => s.warnings.map((w) => w.title);
 
 it("the examples have clean wiring and no warnings", () => {
-  for (const id of ["joystick", "encoder"]) {
+  for (const id of ["joystick", "encoder", "intruder"]) {
     const t = boot(id);
     for (const p of t.doc.parts) expect(collides(t.doc, p), `${id}/${p.id}`).toBe(false);
     expect(titles(t.run(0.3)), id).toEqual([]);
@@ -176,5 +176,68 @@ void loop() { Serial.print(steps); Serial.print(" bad "); Serial.println(bad); d
       turn(t, -1);
       expect(t.line).toBe(`${-Number(right) / 6} bad 0`);
     });
+  });
+});
+
+describe("motion sensor", () => {
+  /** Times at which the output changes over `seconds`, to the nearest tenth. */
+  const edges = (t: ReturnType<typeof boot>, seconds: number) => {
+    const out: string[] = [];
+    let was: boolean | undefined;
+    t.run(seconds, (s) => {
+      const high = s.volts["pir.out"] > 2;
+      if (was !== undefined && high !== was) out.push(`${high ? "up" : "down"} ${s.time.toFixed(1)}`);
+      was = high;
+    });
+    return out;
+  };
+  it("sounds the alarm when someone moves, for the hold time after the last movement", () => {
+    const t = boot("intruder");
+    t.run(2.5);
+    expect(t.line).toBe("On guard");
+    t.press("pir");
+    let s = t.run(1);
+    expect(t.line).toBe("Someone moved!");
+    expect(s.parts.bz.sounding).toBe(true);
+    expect(s.volts["pir.out"]).toBeCloseTo(3.3, 2);
+    t.press();
+    s = t.run(2.8);
+    expect(s.parts.bz.sounding).toBe(true);
+    s = t.run(0.4);
+    expect(s.parts.bz.sounding).toBe(false);
+    expect(t.line).toBe("All quiet");
+  });
+  it("stays high through movement at H, and pulses with a blind gap at L", () => {
+    const h = boot("intruder");
+    h.prop("pir", "motion", "yes");
+    expect(edges(h, 12)).toEqual(["up 2.0"]);
+    const l = boot("intruder");
+    l.prop("pir", "motion", "yes");
+    l.prop("pir", "mode", "L");
+    expect(edges(l, 12)).toEqual(["up 2.0", "down 5.0", "up 7.5", "down 10.5"]);
+  });
+  it("ignores movement for 2.5 seconds after the output drops, and while warming up", () => {
+    const t = boot("intruder");
+    t.press("pir");
+    t.run(1);
+    t.press(); // moved only during the warm-up
+    expect(edges(t, 1.5)).toEqual([]);
+    t.press("pir");
+    t.run(0.1);
+    t.press();
+    t.run(3.1); // drops at about 5.6 s
+    t.press("pir");
+    expect(edges(t, 3)).toEqual(["up 8.1"]);
+  });
+  it("does nothing without power, or with its supply pins swapped", () => {
+    const t = boot("intruder", (d) => unwire(d, "pir", "vcc"));
+    t.press("pir");
+    const s = t.run(3);
+    expect(t.line).toBe("On guard");
+    expect(titles(s)).toContain("Motion sensor has no power");
+    const u = boot("intruder", (d) => { for (const w of d.wires) if (w.a.part === "pir" && w.a.pin !== "out") w.a.pin = w.a.pin === "vcc" ? "gnd" : "vcc"; });
+    u.press("pir");
+    expect(titles(u.run(3))).toContain("Motion sensor has no power");
+    expect(u.line).toBe("On guard");
   });
 });

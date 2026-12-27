@@ -426,6 +426,15 @@ function deviceExamples(): Example[] {
       w(pin("knob", "vcc"), U("5v"), RED), w(pin("knob", "gnd"), U("gnd2"), BLACK),
     ],
   );
+  const intruder = make(
+    "intruder", "Motion alarm",
+    "Hold the sensor's white dome to walk past it. The buzzer sounds until the hold time is over.",
+    [uno(-30, 2), p("pir", "pir", 14, 14, { motion: "no", hold: 3, mode: "H" }), p("bz", "buzzer", 9, 20)],
+    [
+      w(pin("pir", "vcc"), U("5v"), RED), w(pin("pir", "out"), U("d2"), YELLOW), w(pin("pir", "gnd"), U("gnd2"), BLACK),
+      w(pin("bz", "pos"), U("d8"), ORANGE), w(pin("bz", "neg"), U("gnd3"), BLACK),
+    ],
+  );
 
-  return [rgb, sevenseg, servo, servoKnob, ultrasonic, lcdhello, pwmscope, plotter, i2cscan, oledhello, weather, rainbow, codelock, shiftcount, clock, joystick, encoder];
+  return [rgb, sevenseg, servo, servoKnob, ultrasonic, lcdhello, pwmscope, plotter, i2cscan, oledhello, weather, rainbow, codelock, shiftcount, clock, joystick, encoder, intruder];
 }

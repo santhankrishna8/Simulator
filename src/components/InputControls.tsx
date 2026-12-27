@@ -65,5 +65,16 @@ export default function InputControls({ part }: { part: Part }) {
       </div>
     );
   }
+  if (part.type === "pir") {
+    return (
+      <div className="field">
+        <span className="label">Try it</span>
+        <div className="chips">
+          <HoldButton id={part.id}>Walk past</HoldButton>
+        </div>
+        <p className="muted">Hold it, or hold the white dome on the bench. With the bench focused, <kbd>Space</kbd> does the same.</p>
+      </div>
+    );
+  }
   return null;
 }

@@ -13,7 +13,7 @@ function tilt(id: string) {
   setProp(id, "y", on("s") - on("w"), false);
 }
 
-/** Work a selected part from the keyboard: Space pushes it, and A and D turn a knob, and W A S D tilt a joystick. Returns whether the key did anything. */
+/** Work a selected part from the keyboard: Space pushes it (or walks past a motion sensor), and A and D turn a knob, and W A S D tilt a joystick. Returns whether the key did anything. */
 export function inputKey(part: Part, key: string, down: boolean): boolean {
   const k = key.toLowerCase();
   const { setPressed } = useStore.getState();
@@ -32,6 +32,10 @@ export function inputKey(part: Part, key: string, down: boolean): boolean {
     else if (k === "a" || k === "d") {
       if (down) turnKnob(part.id, k === "d" ? 1 : -1);
     } else return false;
+    return true;
+  }
+  if (part.type === "pir" && k === " ") {
+    setPressed(part.id, down);
     return true;
   }
   return false;

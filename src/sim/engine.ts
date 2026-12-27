@@ -2,7 +2,7 @@ import { BATTERIES, HOLE_BY_ID, formatSI } from "./catalog";
 import {
   Device, Dht11, HcSr04, I2cDevice, Keypad, Lcd1602, NeoPixel, Oled, Rtc, Servo, ShiftReg, type DeviceCtx, type DeviceLive,
 } from "./devices";
-import { Joystick, Rotary } from "./inputs";
+import { Joystick, Pir, Rotary } from "./inputs";
 import type { I2cSlave } from "./i2c";
 import { CPU_HZ, Mcu, UNO_PIN_IDS, makeEeprom, parseHex, type PinMode } from "./mcu";
 import { compile, type Compiled, type Doc, type PinRef, type Runtime, type UnoHandle } from "./model";
@@ -111,6 +111,7 @@ const DEVICE_INFO: Record<string, { name: string; volts: string; make: new (ctx:
   keypad: { name: "Keypad", volts: "no", make: Keypad },
   joystick: { name: "Joystick", volts: "3.3 to 5", make: Joystick },
   rotary: { name: "Rotary encoder", volts: "3.3 to 5", make: Rotary },
+  pir: { name: "Motion sensor", volts: "4.5 to 20", make: Pir },
 };
 
 const OFF = 1e9; // ohms: an unpowered or high-impedance pin
@@ -928,6 +929,7 @@ export class Engine {
         case "rtc":
         case "joystick":
         case "rotary":
+        case "pir":
         case "oled": {
           const dev = this.devices.get(id);
           const sup = DEVICE_SUPPLY[part.type];

@@ -112,3 +112,64 @@ export function RotaryGfx({ part }: GProps) {
     </g>
   );
 }
+
+/* ---------- HC-SR501 motion sensor ---------- */
+
+export function PirGfx({ part }: GProps) {
+  const held = useStore((s) => s.pressed.has(part.id));
+  const set = useStore((s) => s.setPressed);
+  const moving = held || part.props.motion === "yes";
+  const hold = (Math.min(300, Math.max(3, Number(part.props.hold ?? 3))) - 3) / 297;
+  const rings = [15, 28, 41]; // degrees from the middle of the dome
+  return (
+    <g>
+      {[0, 10, 20].map((x) => <Lead key={x} d={`M${x} 0 V-9`} />)}
+      <rect x={-54} y={-103} width={128} height={96} rx={2} fill="#2a7a45" />
+      <rect x={-54} y={-103} width={128} height={96} rx={2} fill="url(#g-shade-v)" opacity={0.35} />
+      {[-46, 66].map((x) => <circle key={x} cx={x} cy={-55} r={4} fill="#dfe5e0" stroke="#174a2a" strokeWidth={0.8} />)}
+      <g fontSize={5} fill="#d5ecdb" textAnchor="middle" fontFamily={MONO}>
+        {["VCC", "OUT", "GND"].map((t, i) => <text key={t} x={-3 + i * 13} y={-10}>{t}</text>)}
+        <text x={-43} y={-10}>{String(part.props.mode ?? "H")}</text>
+        <text x={61} y={-10}>Tx</text>
+      </g>
+      {/* the trigger jumper and the hold-time knob are on the back of a real one */}
+      <rect x={-49} y={-31} width={12} height={14} rx={1} fill="#e8b10e" />
+      <rect x={54} y={-32} width={14} height={14} rx={1.5} fill="#e8742a" />
+      <g transform={`rotate(${-135 + hold * 270} 61 -25)`}>
+        <circle cx={61} cy={-25} r={5.4} fill="#f1efe9" />
+        <rect x={60.2} y={-30} width={1.6} height={6} fill="#2b2d30" />
+      </g>
+      <g
+        className="hit-control"
+        role="button"
+        aria-label="Motion sensor: hold to walk past it"
+        onPointerDown={(e) => {
+          e.stopPropagation();
+          if (e.pointerType === "mouse" && e.button !== 0) return;
+          e.currentTarget.setPointerCapture(e.pointerId);
+          set(part.id, true);
+        }}
+        onPointerUp={() => set(part.id, false)}
+        onPointerCancel={() => set(part.id, false)}
+      >
+        <rect x={-33} y={-101} width={86} height={86} rx={6} fill="#e9ebe6" stroke="#b9beb6" strokeWidth={0.8} />
+        <circle cx={10} cy={-58} r={40} fill="#f7f8f4" stroke="#c6cac2" strokeWidth={0.8} />
+        <g fill="none" stroke="#c9cec6" strokeWidth={0.8}>
+          {rings.map((d) => <circle key={d} cx={10} cy={-58} r={d - 1} />)}
+          {[0, 45, 90, 135].map((a) => <path key={a} d="M-30 -58 H50" transform={`rotate(${a} 10 -58)`} />)}
+        </g>
+        <circle cx={10} cy={-58} r={40} fill="url(#g-dome)" opacity={0.35} />
+        {moving && (
+          // someone walking past
+          <g>
+            <circle cx={10} cy={-58} r={40} fill="#e8742a" opacity={0.16} />
+            <g fill="none" stroke="#c4501a" strokeWidth={4.4} strokeLinecap="round" strokeLinejoin="round">
+              <path d="M9 -68 L7 -53 L-1 -41 M7 -53 L15 -47 L17 -37 M9 -67 L0 -61 L-2 -54 M9 -67 L16 -60 L23 -60" />
+            </g>
+            <circle cx={12} cy={-77} r={5} fill="#c4501a" />
+          </g>
+        )}
+      </g>
+    </g>
+  );
+}
