@@ -44,7 +44,7 @@ const build = async (sketch: string) => {
 const titles = (s: Snapshot) => s.warnings.map((w) => w.title);
 
 it("the examples have clean wiring and no warnings", () => {
-  for (const id of ["joystick", "encoder", "intruder", "tilt"]) {
+  for (const id of ["joystick", "encoder", "intruder", "tilt", "plant"]) {
     const t = boot(id);
     for (const p of t.doc.parts) expect(collides(t.doc, p), `${id}/${p.id}`).toBe(false);
     expect(titles(t.run(0.3)), id).toEqual([]);
@@ -386,5 +386,29 @@ void loop() {
       expect(t.line).toBe("0");
       expect(titles(s)).toContain("The accelerometer is asleep");
     });
+  });
+});
+
+describe("soil moisture sensor", () => {
+  const read = (t: ReturnType<typeof boot>, moisture: number) => {
+    t.prop("soil", "moisture", moisture);
+    const s = t.run(0.8);
+    const [, reading, percent] = /reading (\d+)  moisture (\d+) %/.exec(t.line)!;
+    return { reading: Number(reading), percent: Number(percent), led: s.parts.uno.uno!.l };
+  };
+  it("reads lower as the soil gets wetter, and the sketch asks for water when it is dry", () => {
+    const t = boot("plant");
+    for (const [moisture, reading] of [[0, 520], [50, 390], [100, 260]]) {
+      const got = read(t, moisture);
+      expect(Math.abs(got.reading - reading), `${moisture} %`).toBeLessThan(4);
+      expect(Math.abs(got.percent - moisture)).toBeLessThan(3);
+      expect(got.led).toBe(moisture < 30);
+    }
+  });
+  it("gives the same voltage on 3.3 V, and none without power", () => {
+    const t = boot("plant", (d) => { d.wires.find((w) => w.a.pin === "vcc")!.b.pin = "3v3"; });
+    expect(Math.abs(read(t, 0).reading - 520)).toBeLessThan(4);
+    const u = boot("plant", (d) => unwire(d, "soil", "gnd"));
+    expect(titles(u.run(0.1))).toContain("Soil moisture sensor has no power");
   });
 });

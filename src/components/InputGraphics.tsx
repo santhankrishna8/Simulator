@@ -209,3 +209,36 @@ export function ImuGfx({ part }: GProps) {
     </g>
   );
 }
+
+/* ---------- Soil moisture sensor ---------- */
+
+const DRY_SOIL = [196, 160, 118], WET_SOIL = [74, 50, 34];
+
+export function SoilGfx({ part }: GProps) {
+  const wet = Math.min(1, Math.max(0, Number(part.props.moisture ?? 0) / 100));
+  const soil = `rgb(${DRY_SOIL.map((v, i) => Math.round(v + (WET_SOIL[i] - v) * wet)).join(" ")})`;
+  const specks = [[-60, 186], [-46, 212], [72, 190], [88, 226], [-68, 246], [66, 262], [-50, 282], [84, 300], [-64, 328], [70, 340], [-42, 362], [58, 372], [-20, 376]];
+  return (
+    <g>
+      {[0, 10, 20].map((x) => <Lead key={x} d={`M${x} 0 V9`} />)}
+      {/* the soil it stands in */}
+      <path d="M-80 170 Q-50 158 -20 164 T45 162 T100 168 V382 Q100 390 92 390 H-72 Q-80 390 -80 382 Z" fill={soil} />
+      {specks.map(([x, y], i) => <circle key={y} cx={x} cy={y} r={i % 3 ? 1.6 : 2.4} fill={i % 2 ? "#fff" : "#000"} opacity={0.16} />)}
+      {/* one blade: electronics above the line, sealed copper below */}
+      <path d="M-35 14 Q-35 8 -29 8 H49 Q55 8 55 14 V346 L10 378 L-35 346 Z" fill="#17191c" stroke="#33383d" strokeWidth={0.8} />
+      <path d="M-35 14 Q-35 8 -29 8 H49 Q55 8 55 14 V150 H-35 Z" fill="url(#g-shade-v)" opacity={0.3} />
+      <rect x={-8} y={9} width={36} height={16} rx={1.5} fill="#e9ebe6" />
+      <g fontSize={5} fill="#d6dce1" textAnchor="middle" fontFamily={MONO}>
+        {["GND", "VCC", "AOUT"].map((t, i) => <text key={t} x={-5 + i * 15} y={33}>{t}</text>)}
+      </g>
+      <rect x={-2} y={52} width={24} height={18} rx={1} fill="#2b2f34" />
+      <text x={10} y={63} fontSize={5} fill="#c9ced2" textAnchor="middle" fontFamily={MONO}>TLC555</text>
+      {[[-22, 50], [-22, 62], [36, 50], [36, 62], [-22, 84], [36, 84]].map(([x, y]) => <rect key={`${x}${y}`} x={x} y={y} width={9} height={5} rx={0.8} fill="#b8a888" stroke="#d8dcdf" strokeWidth={0.8} />)}
+      <text x={10} y={112} fontSize={6} fill="#d6dce1" textAnchor="middle">Capacitive soil</text>
+      <text x={10} y={121} fontSize={6} fill="#d6dce1" textAnchor="middle">moisture sensor</text>
+      <path d="M-35 150 H55" stroke="#f1f1ee" strokeWidth={1.4} />
+      <path d="M-26 166 H46 V340 L10 366 L-26 340 Z" fill="none" stroke="#3b424a" strokeWidth={1.4} />
+      <path d="M-12 178 H32 V332 L10 348 L-12 332 Z" fill="#23272c" stroke="#3b424a" strokeWidth={1} />
+    </g>
+  );
+}

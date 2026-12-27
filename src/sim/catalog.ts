@@ -39,7 +39,8 @@ export type PartType =
   | "joystick"
   | "rotary"
   | "pir"
-  | "mpu6050";
+  | "mpu6050"
+  | "soil";
 
 export interface PinDef {
   id: string;
@@ -951,6 +952,27 @@ const defs: PartDef[] = [
       what: "It feels acceleration and rotation along three axes, like the sensor that turns a phone's screen. Lying still it only feels gravity, 1 g straight up. How that is shared between X, Y and Z tells the tilt. The gyroscope measures how fast it turns, in degrees a second, and reads 0 when it stops.",
       wiring: "VCC to 5V, GND to GND, SCL to A5 and SDA to A4. Its address is 0x68; joining AD0 to 3.3V makes it 0x69. It starts asleep, so a sketch must first write 0 to register 0x6B. Then read 14 bytes from register 0x3B. At first 16384 means 1 g, and 131 means 1 degree a second.",
       limits: "Move a slider and the board turns there smoothly, at up to 180 degrees a second. Only gravity is felt, not shaking, and there is no yaw. A real one has noise and small offsets, and adding up its gyroscope readings drifts over time; this one is exact. The INT pin, FIFO buffer and built-in motion processor (DMP) are not simulated, so libraries that use them will not work.",
+    },
+  },
+  {
+    type: "soil",
+    name: "Soil moisture sensor",
+    category: "Input",
+    blurb: "Capacitive, analog output",
+    pins: [
+      { id: "gnd", x: 0, y: 0, label: "GND" },
+      { id: "vcc", x: 1, y: 0, label: "VCC (3.3 to 5.5 V)" },
+      { id: "aout", x: 2, y: 0, label: "AOUT (analog)" },
+    ],
+    box: { x: -8.4, y: -0.6, w: 18.8, h: 40 },
+    defaults: { moisture: 40 },
+    props: [
+      { key: "moisture", label: "Soil moisture", kind: "range", min: 0, max: 100, step: 1, unit: "%", live: true, lowLabel: "Bone dry", highLabel: "Soaked" },
+    ],
+    learn: {
+      what: "It tells how wet soil is without any bare metal touching it. Two copper areas inside the blade form a capacitor, and water around them raises its capacitance. The module turns that into a voltage that goes down as the soil gets wetter: about 2.5 V in dry air and 1.3 V in water.",
+      wiring: "VCC to 5V, GND to GND and AOUT to an analog pin such as A0. analogRead() gives about 520 when dry and 260 when soaked, so a lower number means wetter. Use map() to turn it into a percentage.",
+      limits: "Each sensor, and each kind of soil, reads differently: note the number in air and in a glass of water, and use those two in the sketch. Here the voltage falls evenly between the two; a real one does so only roughly. Keep the parts at the top dry: only the blade is waterproof.",
     },
   },
 ];

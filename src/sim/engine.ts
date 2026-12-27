@@ -2,7 +2,7 @@ import { BATTERIES, HOLE_BY_ID, formatSI } from "./catalog";
 import {
   Device, Dht11, HcSr04, I2cDevice, Keypad, Lcd1602, NeoPixel, Oled, Rtc, Servo, ShiftReg, type DeviceCtx, type DeviceLive,
 } from "./devices";
-import { Imu, Joystick, Pir, Rotary } from "./inputs";
+import { Imu, Joystick, Pir, Rotary, Soil } from "./inputs";
 import { SharedAddress, type I2cSlave } from "./i2c";
 import { CPU_HZ, Mcu, UNO_PIN_IDS, makeEeprom, parseHex, type PinMode } from "./mcu";
 import { compile, type Compiled, type Doc, type PinRef, type Runtime, type UnoHandle } from "./model";
@@ -113,6 +113,7 @@ const DEVICE_INFO: Record<string, { name: string; volts: string; make: new (ctx:
   rotary: { name: "Rotary encoder", volts: "3.3 to 5", make: Rotary },
   pir: { name: "Motion sensor", volts: "4.5 to 20", make: Pir },
   mpu6050: { name: "Accelerometer", volts: "3 to 5", make: Imu },
+  soil: { name: "Soil moisture sensor", volts: "3.3 to 5.5", make: Soil },
 };
 
 const OFF = 1e9; // ohms: an unpowered or high-impedance pin
@@ -959,6 +960,7 @@ export class Engine {
         case "rotary":
         case "pir":
         case "mpu6050":
+        case "soil":
         case "oled": {
           const dev = this.devices.get(id);
           const sup = DEVICE_SUPPLY[part.type];

@@ -260,3 +260,42 @@ export class Imu extends I2cDevice {
     };
   }
 }
+
+/* ---------- Capacitive soil moisture sensor ---------- */
+
+/** Output in dry air and in water: analogRead() of 520 and 260, the maker's own example figures. */
+const DRY_V = 2.54;
+const WET_V = 1.27;
+
+export class Soil extends Device {
+  readonly inputs = [] as const;
+  private out = 0;
+
+  private get moisture() {
+    return setting(this.props, "moisture", 40, 0, 100);
+  }
+
+  step(env: DeviceEnv) {
+    this.powered = env.vcc >= 3.0;
+    this.out = env.v("aout");
+  }
+
+  driver() {
+    // The module makes its own steady supply, so the output does not depend on VCC.
+    return this.powered ? { v: DRY_V + ((WET_V - DRY_V) * this.moisture) / 100, r: 10_000 } : { v: 0, r: OPEN };
+  }
+
+  load() {
+    return 1000; // about 5 mA
+  }
+
+  live(): DeviceLive {
+    return {
+      extra: {
+        "Soil moisture": `${this.moisture} %`,
+        AOUT: this.powered ? formatSI(this.out, "V") : "–",
+        State: this.powered ? "Measuring" : "No power (needs 3.3 to 5.5 V)",
+      },
+    };
+  }
+}

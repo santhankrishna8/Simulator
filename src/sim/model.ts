@@ -192,6 +192,7 @@ const DRIVEN: Partial<Record<PartType, string[]>> = {
   shiftreg: ["qa", "qb", "qc", "qd", "qe", "qf", "qg", "qh", "qhs"],
   rotary: ["clk", "dt"],
   pir: ["out"],
+  soil: ["aout"],
 };
 
 /** Saturation current for a diode that drops `vf` volts at `i0` amps. */
@@ -395,7 +396,8 @@ export function compile(doc: Doc, rt: Runtime): Compiled {
       case "joystick":
       case "rotary":
       case "pir":
-      case "mpu6050": {
+      case "mpu6050":
+      case "soil": {
         const sup = DEVICE_SUPPLY[p.type];
         const vcc = N(id, sup.vcc), gnd = N(id, sup.gnd);
         const handle: DeviceHandle = { drivers: new Map(), vcc, gnd };

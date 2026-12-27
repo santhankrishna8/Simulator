@@ -441,6 +441,12 @@ function deviceExamples(): Example[] {
     [uno(-30, 2), p("imu", "mpu6050", 10, 20, { pitch: 0, roll: 0, celsius: 25 })],
     [w(pin("imu", "vcc"), U("5v"), RED), w(pin("imu", "gnd"), U("gnd2"), BLACK), w(pin("imu", "scl"), U("a5"), YELLOW), w(pin("imu", "sda"), U("a4"), GREEN2)],
   );
+  const plant = make(
+    "plant", "Plant monitor",
+    "A sensor in the soil says when to water. Let the soil dry out and the L LED on the board lights.",
+    [uno(-30, 2), p("soil", "soil", 12, 3, { moisture: 60 })],
+    [w(pin("soil", "gnd"), U("gnd2"), BLACK), w(pin("soil", "vcc"), U("5v"), RED), w(pin("soil", "aout"), U("a0"), YELLOW)],
+  );
 
-  return [rgb, sevenseg, servo, servoKnob, ultrasonic, lcdhello, pwmscope, plotter, i2cscan, oledhello, weather, rainbow, codelock, shiftcount, clock, joystick, encoder, intruder, tilt];
+  return [rgb, sevenseg, servo, servoKnob, ultrasonic, lcdhello, pwmscope, plotter, i2cscan, oledhello, weather, rainbow, codelock, shiftcount, clock, joystick, encoder, intruder, tilt, plant];
 }

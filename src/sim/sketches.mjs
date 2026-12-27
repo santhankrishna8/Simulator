@@ -760,4 +760,35 @@ void loop() {
   delay(200);
 }
 `,
+
+  plant: `// Plant monitor: read a soil moisture sensor and say when to water.
+
+const int SENSOR = A0;
+
+// Your own sensor will differ: note its reading in air and in a glass of water.
+const int DRY = 520;
+const int WET = 260;
+
+void setup() {
+  Serial.begin(9600);
+  pinMode(LED_BUILTIN, OUTPUT);
+}
+
+void loop() {
+  int reading = analogRead(SENSOR);                // lower means wetter
+  int percent = map(reading, DRY, WET, 0, 100);
+  percent = constrain(percent, 0, 100);
+
+  Serial.print("reading ");
+  Serial.print(reading);
+  Serial.print("  moisture ");
+  Serial.print(percent);
+  Serial.print(" %");
+
+  bool thirsty = percent < 30;
+  digitalWrite(LED_BUILTIN, thirsty);
+  Serial.println(thirsty ? "  water me!" : "");
+  delay(500);
+}
+`,
 };
