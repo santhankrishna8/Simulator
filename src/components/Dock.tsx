@@ -3,9 +3,10 @@
 import dynamic from "next/dynamic";
 import { useEffect, useRef, useState } from "react";
 import { useStore } from "@/store";
+import "./code.css";
 
 const Plotter = dynamic(() => import("./Plotter"), { ssr: false });
-const Editor = dynamic(() => import("./Editor"), {
+const CodePane = dynamic(() => import("./CodePane"), {
   ssr: false,
   loading: () => <p className="muted dock-pad">Loading editor…</p>,
 });
@@ -157,7 +158,7 @@ export default function Dock() {
       <div className="dock-body">
         {tab === "code" ? (
           <>
-            <div className="editor"><Editor /></div>
+            <CodePane />
             <Problems />
           </>
         ) : tab === "serial" ? (
